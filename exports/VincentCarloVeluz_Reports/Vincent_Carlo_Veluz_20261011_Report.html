@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en" class="theme-light">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Nutrition Studio | Daily Report - Vincent Carlo Veluz - 11Oct2026</title>
+    <style>
+        /* Nutrition Studio | responsive, self-contained report styles */
+        *, *::before, *::after { box-sizing: border-box; }
+        html { color-scheme: light; }
+        body, h1, h2, h3, p { margin: 0; }
+        :root {
+            --body-bg: #eef3f7;
+            --card-light: #fff;
+            --surface-soft: #f4f8fb;
+            --surface-alt: #eaf3fa;
+            --border-color: #d8e3eb;
+            --primary-bg: #123d62;
+            --secondary-bg: #19537d;
+            --accent-blue: #136da1;
+            --accent-red: #b94043;
+            --accent-orange: #925e10;
+            --accent-green: #16744e;
+            --text-main: #22354a;
+            --text-muted: #566b7c;
+            --heading: #102b44;
+            --header-text: #fff;
+            --header-muted: #d8e9f3;
+            --stripe: #f5f9fc;
+            --table-head: #deedf7;
+            --table-head-text: #143b58;
+            --shadow: 0 16px 50px rgba(22, 50, 78, .10);
+            --success-bg: #eaf8f0; --success-line: #b8dfc7; --success-text: #17613f;
+            --warning-bg: #fff6e4; --warning-line: #eed7aa; --warning-text: #825309;
+            --danger-bg: #fff0f0; --danger-line: #efc6c7; --danger-text: #913334;
+            --info-bg: #ebf6fd; --info-line: #bad7ed; --info-text: #135f8e;
+        }
+        html.theme-dark {
+            color-scheme: dark;
+            --body-bg: #0b1722;
+            --card-light: #142635;
+            --surface-soft: #1a3040;
+            --surface-alt: #1d3b50;
+            --border-color: #355163;
+            --primary-bg: #153d59;
+            --secondary-bg: #215779;
+            --accent-blue: #83caff;
+            --accent-red: #ffaaa9;
+            --accent-orange: #f6c875;
+            --accent-green: #91e0b3;
+            --text-main: #e5eef5;
+            --text-muted: #b3c9d9;
+            --heading: #f0f7fc;
+            --header-text: #fff;
+            --header-muted: #d9ebf6;
+            --stripe: #1a3040;
+            --table-head: #213f54;
+            --table-head-text: #e7f5ff;
+            --shadow: 0 18px 50px rgba(0, 0, 0, .26);
+            --success-bg: #1e4135; --success-line: #357157; --success-text: #a4ecc1;
+            --warning-bg: #493b25; --warning-line: #76613c; --warning-text: #ffe1a2;
+            --danger-bg: #493038; --danger-line: #81535b; --danger-text: #ffc5c7;
+            --info-bg: #213c50; --info-line: #376782; --info-text: #b8e4ff;
+        }
+        body {
+            background: var(--body-bg); color: var(--text-main);
+            font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', Arial, sans-serif;
+            padding: 20px 16px 40px;
+        }
+        .container {
+            background: var(--card-light); max-width: 1120px; margin: 0 auto;
+            border: 1px solid var(--border-color); border-radius: 16px;
+            overflow: hidden; box-shadow: var(--shadow);
+        }
+        .report-actions {
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+            gap: 12px; max-width: 1120px; margin: 0 auto 12px;
+            color: var(--text-muted); font-size: 12px;
+        }
+        .report-actions strong { color: var(--text-main); }
+        .print-button {
+            font: inherit; font-size: 13px; font-weight: 650; line-height: 1.4; cursor: pointer;
+            padding: 9px 16px; color: #fff; border: 1px solid #155e8b;
+            background: #146e9c; border-radius: 9px;
+        }
+        .print-button:hover, .print-button:focus-visible { background: #115779; outline-offset: 3px; }
+        .header {
+            background: linear-gradient(122deg, #103e60, #126b9b 75%, #0e7895);
+            color: var(--header-text); padding: 30px 32px 28px; position: relative;
+        }
+        .header::after {
+            content: ''; height: 4px; position: absolute; bottom: 0; left: 0; right: 0;
+            background: linear-gradient(90deg, #5cc9f0, #72d7bd);
+        }
+        .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+        .brand-eyebrow { font-size: 12px; font-weight: 750; letter-spacing: 2.2px;  color: #bcf0ff; }
+        .report-title { font-size: clamp(23px, 3vw, 32px); line-height: 1.17; font-weight: 790; letter-spacing: -.5px; margin-top: 5px; }
+        .report-subtitle { font-size: 12px; color: var(--header-muted); margin-top: 5px; }
+        .report-date-box { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 10px; padding: 10px 14px; text-align: right; flex: 0 0 auto; }
+        .report-date-label { color: var(--header-muted); font-size: 12px; letter-spacing: 1.2px;  }
+        .report-date-value { font-size: 15px; font-weight: 720; }
+        .header-client { margin-top: 24px; border-top: 1px solid rgba(255,255,255,.24); padding-top: 18px; }
+        .client-name { font-size: 19px; font-weight: 720; line-height: 1.35; margin-bottom: 10px; }
+        .client-meta { display: flex; gap: 7px; flex-wrap: wrap; }
+        .client-meta-item { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); padding: 5px 10px; border-radius: 8px; font-size: 13px; color: #e0f1fa; }
+        .client-meta-item span { color: #fff; font-weight: 670; }
+        .section { padding: 24px 32px; border-bottom: 1px solid var(--border-color); }
+        .section-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 770; line-height: 1.3; color: var(--heading); margin-bottom: 15px; letter-spacing: -.15px; }
+        .section-title::before { content: ''; display: block; height: 21px; width: 4px; border-radius: 3px; background: #1c8cbd; flex-shrink: 0; }
+        .divider { display: none; }
+        .metrics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .metric-card {
+            border: 1px solid var(--border-color); background: var(--surface-soft);
+            border-radius: 12px; padding: 18px 14px; min-width: 0;
+        }
+        
+        .metric-label { letter-spacing: .1px; font-size: 12px; font-weight: 710; color: var(--text-muted); line-height: 1.4; min-height: 28px; }
+        .metric-value { color: var(--heading); font-variant-numeric: tabular-nums; font-size: clamp(21px, 2.3vw, 27px); font-weight: 800; letter-spacing: -.7px; line-height: 1.2; margin-top: 8px; }
+        .metric-unit { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+        
+        
+        
+        
+        .metric-footnote { margin-top: 14px; font-size: 13px; color: var(--text-muted); line-height: 1.7; }
+        .trend-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+        .trend-card { background: var(--card-light); border: 1px solid var(--border-color); border-radius: 11px; padding: 14px; display: flex; gap: 11px; align-items: center; min-width: 0; }
+        .trend-card-icon { border-radius: 9px; padding: 8px; background: var(--surface-soft); font-size: 20px; }
+        .tc-label { font-size: 12px; font-weight: 720; letter-spacing: .4px; color: var(--text-muted); }
+        .tc-value { font-size: 16px; font-weight: 760; color: var(--heading); font-variant-numeric: tabular-nums; }
+        .tc-delta { font-size: 13px; color: var(--text-muted); }
+        .text-green { color: var(--accent-green); } .text-red { color: var(--accent-red); }
+        .text-orange { color: var(--accent-orange); } .text-muted { color: var(--text-muted); }
+        .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+        .summary-card { background: var(--card-light); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px 17px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+        .energy-card { grid-column: 1 / -1; }
+        .sc-label { font-size: 13px; font-weight: 740; color: var(--text-muted); letter-spacing: .4px;  }
+        
+        
+        .sc-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+        .sc-badge { display: inline-block; align-self: flex-start; background: var(--surface-alt); border: 1px solid var(--border-color); border-radius: 20px; font-size: 12px; font-weight: 740; line-height: 1.5; padding: 4px 10px; color: var(--text-main); margin-top: 6px; }
+        .card-green { border-left: 4px solid #35a875; } .card-red { border-left: 4px solid #d67273; }
+        .card-yellow { border-left: 4px solid #e4b352; } .card-neutral { border-left: 4px solid #90a3b4; }
+        .card-info { border-left: 4px solid #57aad1; }
+        .card-green .sc-badge { background: var(--success-bg); border-color: var(--success-line); color: var(--success-text); }
+        .card-red .sc-badge { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger-text); }
+        .card-yellow .sc-badge { background: var(--warning-bg); border-color: var(--warning-line); color: var(--warning-text); }
+        .card-info .sc-badge { background: var(--info-bg); border-color: var(--info-line); color: var(--info-text); }
+        .progress-wrap { margin-top: 8px; }
+        .progress-bar-bg { height: 9px; background: var(--surface-alt); border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; }
+        .progress-bar-fill { height: 100%; border-radius: 6px; }
+        .progress-label { display: flex; justify-content: space-between; gap: 7px; flex-wrap: wrap; color: var(--text-muted); font-size: 12px; margin-top: 6px; }
+        .status-legend { color: var(--text-muted); font-size: 13px; margin-top: 12px; }
+        
+        
+          
+        .calculation-print-only { display: none; }
+        /* Native details/summary provides offline, keyboard-accessible disclosure. */
+        .calculation-panel {
+            border: 1px solid var(--border-color); border-radius: 12px;
+            background: var(--card-light); overflow: hidden;
+        }
+        .calculation-panel > summary {
+            cursor: pointer; list-style: none; display: flex; align-items: center;
+            gap: 12px; padding: 16px 18px; background: var(--surface-soft);
+            color: var(--heading); user-select: none;
+        }
+        .calculation-panel > summary::-webkit-details-marker { display: none; }
+        .calculation-panel > summary:focus-visible {
+            outline: 3px solid var(--accent-blue); outline-offset: -3px;
+        }
+        .calculation-chevron {
+            width: 27px; height: 27px; border-radius: 8px; flex: 0 0 auto;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: var(--surface-alt); color: var(--accent-blue);
+            font-size: 17px; font-weight: 800;
+        }
+        .calculation-chevron::before { content: '+'; }
+        .calculation-panel[open] .calculation-chevron::before { content: '−'; }
+        .calculation-headings { flex: 1; min-width: 0; }
+        .calculation-title { font-weight: 780; font-size: 14px; line-height: 1.4; }
+        .calculation-subtitle { color: var(--text-muted); font-size: 13px; font-weight: 450; margin-top: 2px; }
+        .calculation-toggle { color: var(--accent-blue); font-weight: 720; font-size: 13px; white-space: nowrap; }
+        .calculation-toggle .show-when-open { display: none; }
+        .calculation-panel[open] .calculation-toggle .show-when-open { display: inline; }
+        .calculation-panel[open] .calculation-toggle .show-when-closed { display: none; }
+        .calculation-body { border-top: 1px solid var(--border-color); padding: 17px; }
+        .calculation-intro { margin-bottom: 15px; color: var(--text-muted); font-size: 12px; }
+        .calculation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .calculation-item {
+            min-width: 0; border: 1px solid var(--border-color); border-radius: 9px;
+            background: var(--surface-soft); padding: 13px 15px;
+        }
+        .calculation-item h3 { color: var(--heading); font-weight: 760; font-size: 12px; margin: 0 0 7px; }
+        .calculation-item p { font-size: 13px; line-height: 1.68; color: var(--text-main);
+            white-space: pre-line; overflow-wrap: anywhere; }
+        .meal-block { margin-bottom: 22px; }
+        .meal-header { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+        .meal-icon { font-size: 18px; } .meal-label { font-size: 15px; font-weight: 780; color: var(--heading); }
+        .meal-label-line { flex: 1; height: 1px; background: var(--border-color); }
+        .table-responsive { border: 1px solid var(--border-color); border-radius: 10px; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        table { width: 100%; min-width: 670px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+        /* The three meals and the standalone grand total share an identical
+           seven-column grid, regardless of their different cell contents. */
+        .nutrient-table { table-layout: fixed; }
+        .grand-total-table .grand-total-title { font-size: 12px; letter-spacing: .65px; text-align: left; }
+        thead { background: var(--table-head); color: var(--table-head-text); }
+        thead th { font-size: 12px; letter-spacing: .2px; font-weight: 760; padding: 11px 9px; text-align: right; white-space: normal; }
+        thead th:first-child, tbody th.food-name, tbody td:first-child { text-align: left; }
+        tbody tr:nth-child(even) { background: var(--stripe); }
+        tbody td { padding: 10px 9px; border-bottom: 1px solid var(--border-color); text-align: right; color: var(--text-main); }
+        tbody tr:last-child td, tbody tr:last-child th { border-bottom: none; }
+        tbody th.food-name { padding: 10px 9px; border-bottom: 1px solid var(--border-color); text-align: left; overflow-wrap: anywhere; color: var(--heading); font-weight: 640; }
+        td.food-sub { color: var(--text-muted); font-size: 13px; }
+        .subtotal-row td { background: var(--surface-alt); font-weight: 770; color: var(--heading); border-top: 2px solid var(--border-color); }
+        .grand-total-table { border: 1px solid #2982af; box-shadow: inset 0 0 0 1px #2982af; }
+        .grand-total-table thead th { background: var(--surface-alt) !important; color: var(--heading); }
+        .notes-box { border: 1px solid var(--border-color); border-left: 4px solid #54a7c9; border-radius: 10px; padding: 18px; background: var(--surface-soft); font-size: 12px; line-height: 1.8; color: var(--text-main); }
+        .notes-list { list-style: none; margin: 0; padding: 0; }
+        .notes-list li + li { margin-top: 14px; }
+        .notes-box strong { color: var(--heading); } .notes-box em { color: var(--accent-blue); }
+        .footer { background: var(--surface-soft); padding: 22px 32px; font-size: 13px; color: var(--text-muted); text-align: center; line-height: 1.8; }
+        .footer strong { color: var(--heading); }
+        .footer-developer { display: block; color: var(--heading); font-weight: 760; font-size: 12px; margin-top: 7px; }
+        @media (max-width: 800px) {
+            .metrics-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+            .trend-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 570px) {
+            body { padding: 0 0 28px; }
+            .container { border-radius: 0; border-left: 0; border-right: 0; }
+            .report-actions { padding: 12px; margin-bottom: 0; }
+            .header { padding: 25px 18px; }
+            .header-top { flex-direction: column; }
+            .report-date-box { align-self: flex-start; text-align: left; }
+            .section { padding: 20px 16px; }
+            .metrics-grid { gap: 9px; }
+            .summary-grid { grid-template-columns: 1fr; }
+            .energy-card { grid-column: 1 / -1; }
+            
+            .calculation-grid { grid-template-columns: 1fr; }
+            .calculation-panel > summary { padding: 13px; gap: 9px; }
+            .calculation-body { padding: 12px; }
+            .calculation-toggle { font-size: 12px; }
+            .footer { padding: 20px 16px; }
+        }
+        /* The on-screen report follows the saved application theme, but print is always light. */
+        @page { size: A4 landscape; margin: 11mm; }
+        @media print {
+            html.theme-dark, html.theme-light {
+                color-scheme: light;
+                --body-bg: #fff; --card-light: #fff; --surface-soft: #f3f7fa;
+                --surface-alt: #eaf3fa; --border-color: #cbd9e2;
+                --primary-bg: #123d62; --secondary-bg: #19537d;
+                --accent-blue: #136da1; --accent-red: #b94043;
+                --accent-orange: #925e10; --accent-green: #16744e;
+                --text-main: #22354a; --text-muted: #566b7c; --heading: #102b44;
+                --stripe: #f5f9fc; --table-head: #deedf7; --table-head-text: #143b58;
+                --success-bg: #eaf8f0; --success-line: #b8dfc7; --success-text: #17613f;
+                --warning-bg: #fff6e4; --warning-line: #eed7aa; --warning-text: #825309;
+                --danger-bg: #fff0f0; --danger-line: #efc6c7; --danger-text: #913334;
+                --info-bg: #ebf6fd; --info-line: #bad7ed; --info-text: #135f8e;
+            }
+            *, *::before, *::after { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body { padding: 0; background: #fff; color: #22354a; font-size: 12px; }
+            .report-actions { display: none !important; }
+            .container { max-width: none; box-shadow: none; border: 0; border-radius: 0; overflow: visible; }
+            .header { padding: 12px 15px; background: #eef5fa !important; color: #102b44 !important; border-bottom: 2px solid #2a8ab6; }
+            .header::after { display: none; }
+            .brand-eyebrow, .report-subtitle, .report-date-label { color: #335f79 !important; }
+            .client-name, .client-meta-item span, .report-date-value { color: #102b44 !important; }
+            .report-title { color: #102b44; font-size: 20px; }
+            .header-client { margin-top: 9px; padding-top: 7px; border-top: 1px solid #cedde8; }
+            .client-meta-item, .report-date-box { background: #fff !important; border: 1px solid #cbd9e2; color: #335169 !important; padding: 3px 6px; }
+            .client-name { font-size: 13px; margin-bottom: 5px; }
+            .section { padding: 8px 13px; }
+            .section-title { font-size: 13px; margin-bottom: 6px; }
+            .metrics-grid { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 7px; }
+            .metric-card { padding: 9px; }
+            .metric-label { min-height: 0; font-size: 9px; }
+            .metric-value { font-size: 18px; margin-top: 3px; }
+            
+            .metric-unit, .metric-footnote, .tc-label, .tc-delta { font-size: 9px; }
+            .trend-grid { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px; margin-top: 7px; }
+            .trend-card { padding: 8px; }
+            .summary-grid { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px; }
+            .summary-card { padding: 7px 8px; gap: 2px; }
+            .energy-card { grid-column: 1 / -1; }
+            .section-title { break-after: avoid; page-break-after: avoid; }
+            
+            .sc-badge { padding: 2px 6px; }
+            .meal-block, .trend-card, .metric-card, .summary-card, .notes-box { break-inside: avoid; page-break-inside: avoid; }
+            .meal-block { margin-bottom: 8px; }
+            .table-responsive { overflow: visible; }
+            table { min-width: 0; table-layout: fixed; width: 100%; font-size: 9px; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; page-break-inside: avoid; }
+            thead th, tbody td { padding: 5px 5px; white-space: normal; overflow-wrap: anywhere; }
+            /* Shared colgroups keep numeric columns aligned in print too. */
+            /* Flatten the disclosure in print so long formulas paginate cleanly. */
+            .calculation-panel { display: none !important; }
+            .calculation-print-only { display: block; }
+            .calculation-print-title { font-size: 12px; font-weight: 800; color: var(--heading);
+                border-bottom: 2px solid var(--border-color); padding: 7px 0; margin-bottom: 7px;
+                break-after: avoid; page-break-after: avoid; }
+            .calculation-title { font-size: 13px; }
+            .calculation-subtitle { font-size: 9px; }
+            .calculation-toggle { display: none; }
+            .calculation-chevron { width: 19px; height: 19px; font-size: 12px; }
+            .calculation-body { padding: 5px 10px; border-top: 0; }
+            .calculation-intro { font-size: 9px; margin-bottom: 7px; }
+            .calculation-grid { display: block; }
+            .calculation-item { display: inline-block; vertical-align: top;
+                width: 48%; margin: 0 1% 6px 0;
+                padding: 8px; break-inside: avoid; page-break-inside: avoid; }
+            .calculation-item h3 { font-size: 9px; margin-bottom: 4px; }
+            .calculation-item p { font-size: 8.5px; line-height: 1.38; }
+            /* The print-only content is always present, even when on-screen details are closed. */
+            .notes-box { font-size: 9px; padding: 8px; line-height: 1.45; }
+            .footer { padding: 6px; font-size: 8px; break-inside: avoid; }
+        }
+
+        .report-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 32px; border-bottom: 1px solid var(--border-color); }
+        .report-nav a { color: var(--accent-blue); background: var(--surface-soft); border: 1px solid var(--border-color); border-radius: 7px; padding: 7px 10px; font-size: 13px; text-decoration: none; }
+        .report-nav a:hover { text-decoration: underline; }
+        .report-nav a:focus-visible, .table-responsive:focus-visible { outline: 3px solid var(--accent-blue); outline-offset: 2px; }
+        .section { scroll-margin-top: 16px; }
+        .client-name, .client-meta-item, .sc-label { overflow-wrap: anywhere; }
+        .metric-card { padding: 13px 16px; }
+        .metric-label { min-height: 0; font-size: 13px; }
+        .metric-value { font-size: 23px; }
+        .metric-unit { font-size: 13px; font-weight: 500; }
+        .sc-label { font-size: 15px; font-weight: 750; letter-spacing: 0; }
+        .summary-card { justify-content: flex-start; gap: 6px; padding: 12px; }
+        .summary-card .progress-wrap { margin-top: 0; }
+        .comparison-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
+        .comparison-grid > div { min-width: 0; }
+        .comparison-grid dt { font-size: 12px; color: var(--text-muted); }
+        .comparison-grid dd { margin: 2px 0 0; font-size: 18px; font-weight: 750; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+        .comparison-intake { grid-column: 1 / -1; }
+        .comparison-intake dd { font-size: 24px; color: var(--heading); }
+        .comparison-unit { font-size: 12px; font-weight: 500; }
+        .energy-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; }
+        .energy-card > .sc-label, .energy-card > .progress-wrap, .energy-card > .sc-sub { grid-column: 1 / -1; }
+        .energy-card .comparison-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .energy-card .comparison-intake { grid-column: auto; }
+        .energy-card .card-status { align-self: center; }
+        .card-status { margin-top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+        .status-caption { font-size: 12px; color: var(--text-muted); }
+        .sc-badge { margin-top: 0; font-size: 12px; padding: 3px 7px; }
+        .summary-card > .sc-sub { margin-top: auto; line-height: 1.5; }
+        .table-scroll-hint { display: none; color: var(--text-muted); font-size: 13px; margin-bottom: 12px; }
+        .empty-meal { text-align: center; color: var(--text-muted); font-style: italic; }
+        .table-responsive tbody tr { background: var(--card-light); }
+        .table-responsive tbody tr:nth-child(even) { background: var(--stripe); }
+        .table-responsive thead th:first-child { position: sticky; left: 0; z-index: 2; background: var(--table-head); }
+        .table-responsive tbody th.food-name { position: sticky; left: 0; z-index: 1; background: inherit; }
+        .table-responsive .subtotal-row td:first-child { position: sticky; left: 0; z-index: 1; }
+        .grand-total-table thead th:first-child { position: static; }
+        .calculation-headings > span { display: block; }
+        .calculation-panel { margin-top: 16px; }
+        @media (max-width: 900px) {
+            .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .energy-card { display: flex; }
+            .energy-card .card-status { align-self: auto; }
+        }
+        @media (max-width: 570px) {
+            .report-nav { padding: 12px 16px; }
+            .summary-grid { grid-template-columns: 1fr; }
+            .table-scroll-hint { display: block; }
+            .nutrient-table col:nth-child(1) { width: 30% !important; }
+            .nutrient-table col:nth-child(2) { width: 11% !important; }
+            .nutrient-table col:nth-child(3) { width: 15% !important; }
+            .nutrient-table col:nth-child(4), .nutrient-table col:nth-child(5) { width: 12% !important; }
+            .nutrient-table col:nth-child(6), .nutrient-table col:nth-child(7) { width: 10% !important; }
+            .energy-card .comparison-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .energy-card .comparison-intake { grid-column: 1 / -1; }
+            .calculation-panel > summary { flex-wrap: wrap; }
+        }
+        @media print {
+            .report-nav, .table-scroll-hint { display: none !important; }
+            .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .energy-card { grid-column: 1 / -1; }
+            .summary-card { padding: 8px; gap: 5px; }
+            .energy-card { display: grid; }
+            .comparison-grid dt, .status-caption, .sc-badge { font-size: 10px; }
+            .comparison-grid dd { font-size: 14px; }
+            .comparison-intake dd { font-size: 18px; }
+            .sc-sub, .progress-label, .status-legend, .metric-footnote { font-size: 10px; }
+            .comparison-unit { font-size: 10px; }
+            .meal-block { break-inside: auto; page-break-inside: auto; }
+            .meal-header { break-after: avoid; page-break-after: avoid; }
+            .table-responsive { overflow: visible; border-radius: 0; }
+            .table-responsive thead th:first-child, .table-responsive tbody th.food-name,
+            .table-responsive .subtotal-row td:first-child { position: static; }
+            .nutrient-table thead th, .nutrient-table tbody td, .nutrient-table tbody th { padding: 6px; font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+            .calculation-item { display: block; width: auto; margin: 0 0 8px; break-inside: auto; page-break-inside: auto; }
+            .calculation-item h3 { font-size: 12px; break-after: avoid; }
+            .calculation-item p { font-size: 11px; line-height: 1.5; }
+            .notes-box { font-size: 11px; line-height: 1.6; }
+            .footer { font-size: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="report-actions">
+        <span><strong>NUTRITION STUDIO</strong> &nbsp;·&nbsp; Offline daily report</span>
+        <button class="print-button" type="button" onclick="window.print()" aria-label="Print report or save as PDF">Print / Save as PDF ↗</button>
+    </div>
+    <main class="container" id="report-top">
+        <div class="header">
+            <div class="header-top">
+                <div>
+                    <div class="brand-eyebrow">Nutrition Studio · Food &amp; Fitness Journal</div>
+                    <h1 class="report-title">Daily Nutrition Report</h1>
+                    <div class="report-subtitle">Meal records, nutrition references, and recorded trends</div>
+                </div>
+                <div class="report-date-box">
+                    <div class="report-date-label">Report Date</div>
+                    <div class="report-date-value">11OCT2026</div>
+                </div>
+            </div>
+            <div class="header-client">
+                <div class="client-name">Vincent Carlo Veluz</div>
+                <div class="client-meta">
+                    <div class="client-meta-item">Gender: <span>Male</span></div>
+                    <div class="client-meta-item">Age: <span>33 yrs</span></div>
+                    <div class="client-meta-item">Height: <span>157 cm</span></div>
+                    <div class="client-meta-item">Weight: <span>149.0 lbs &nbsp; (67.6 kg)</span></div>
+                    <div class="client-meta-item">Goal: <span>Lose Weight</span></div>
+                    <div class="client-meta-item">Activity: <span>Moderate</span></div>
+                    <div class="client-meta-item">Est. unlogged energy: <span>100 kcal</span></div>
+                    <div class="client-meta-item">Body Fat: <span>22.2%</span></div>
+                </div>
+            </div>
+        </div>
+
+        <nav class="report-nav" aria-label="Report sections">
+            <a href="#daily-overview">Daily overview</a><a href="#food-journal">Meals</a>
+            <a href="#weight-trends">Weight trends</a><a href="#nutrition-references">References &amp; calculations</a>
+            <a href="#nutrition-notes">Notes</a>
+        </nav>
+        <section class="section" id="daily-overview" aria-labelledby="daily-overview-title">
+            <h2 class="section-title" id="daily-overview-title">Daily Nutrition Overview</h2>
+            <div class="summary-grid">
+<article class="summary-card energy-card card-green" aria-labelledby="cals-title">
+                    <h3 class="sc-label" id="cals-title">Estimated energy intake</h3>
+                    <dl class="comparison-grid">
+                        <div class="comparison-intake"><dt>Intake</dt><dd>1,936 <span class="comparison-unit">kcal</span></dd></div>
+                        <div><dt>Reference</dt><dd>1,934 – 2,034 <span class="comparison-unit">kcal</span></dd></div>
+                        <div><dt>% Ref.</dt><dd>98%</dd></div>
+                    </dl>
+                    <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">✅ Near Reference</span></div>
+                    <div class="progress-wrap" aria-hidden="true">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:98%; background:#27ae60;"></div></div>
+                        <div class="progress-label"><span>0 kcal</span><span>1,984 kcal reference</span></div>
+                    </div>
+                    <p class="sc-sub">Logged: 1,836 kcal + estimated unlogged: 100 kcal. Estimated energy balance (intake − TDEE): -398 kcal. Percentage compares intake with the 1,984 kcal reference target.</p>
+                </article>
+<article class="summary-card card-green" aria-labelledby="pro-title">
+                    <h3 class="sc-label" id="pro-title">Protein</h3>
+                    <dl class="comparison-grid">
+                        <div class="comparison-intake"><dt>Intake</dt><dd>129.8 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>Reference</dt><dd>121.7 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>% Ref.</dt><dd>106.7%</dd></div>
+                    </dl>
+                    <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">✅ Reference Met</span></div>
+                    <div class="progress-wrap" aria-hidden="true">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:100%; background:#27ae60;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>121.7 g reference</span></div>
+                    </div>
+                    <p class="sc-sub">Adult exercise reference: 1.8 g/kg. Sufficient.</p>
+                </article>
+<article class="summary-card card-green" aria-labelledby="carbs-title">
+                    <h3 class="sc-label" id="carbs-title">Carbohydrates</h3>
+                    <dl class="comparison-grid">
+                        <div class="comparison-intake"><dt>Intake</dt><dd>204.0 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>Reference</dt><dd>226 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>% Ref.</dt><dd>90%</dd></div>
+                    </dl>
+                    <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">✅ Near Reference</span></div>
+                    <div class="progress-wrap" aria-hidden="true">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:90%; background:#27ae60;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>226 g reference</span></div>
+                    </div>
+                    <p class="sc-sub">Daily reference allocation, not a hard maximum.</p>
+                </article>
+<article class="summary-card card-green" aria-labelledby="fat-title">
+                    <h3 class="sc-label" id="fat-title">Fat</h3>
+                    <dl class="comparison-grid">
+                        <div class="comparison-intake"><dt>Intake</dt><dd>48.5 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>Reference</dt><dd>66 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>% Ref.</dt><dd>73%</dd></div>
+                    </dl>
+                    <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">✅ Within Reference Range</span></div>
+                    <div class="progress-wrap" aria-hidden="true">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:73%; background:#27ae60;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>66 g reference</span></div>
+                    </div>
+                    <p class="sc-sub">Daily reference allocation, not a hard maximum.</p>
+                </article>
+<article class="summary-card card-green" aria-labelledby="fiber-title">
+                    <h3 class="sc-label" id="fiber-title">Fiber</h3>
+                    <dl class="comparison-grid">
+                        <div class="comparison-intake"><dt>Intake</dt><dd>32.9 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>Reference</dt><dd>33 <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>% Ref.</dt><dd>101%</dd></div>
+                    </dl>
+                    <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">✅ Reference Met</span></div>
+                    <div class="progress-wrap" aria-hidden="true">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:100%; background:#27ae60;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>33 g reference</span></div>
+                    </div>
+                    <p class="sc-sub">Reference based on estimated maintenance energy.</p>
+                </article>
+            </div>
+            <p class="status-legend">Energy includes logged food and the estimated unlogged allowance. Macro totals use logged foods only. References are estimates, not strict limits; each card includes a text status.</p>
+        </section>
+
+        <section class="section" id="food-journal" aria-labelledby="food-journal-title">
+            <h2 class="section-title" id="food-journal-title">Food Journal · Meal Breakdown</h2>
+            <p class="table-scroll-hint">On small screens, swipe or scroll sideways to see all nutrients. Food names stay visible.</p>
+            
+            <div class="meal-block">
+                <div class="meal-header">
+                    <span class="meal-icon">🌅</span>
+                    <h3 class="meal-label">Breakfast</h3>
+                    <div class="meal-label-line"></div>
+                </div>
+                <div class="table-responsive" tabindex="0" role="region" aria-label="Breakfast food journal">
+                    <table class="nutrient-table" aria-label="Breakfast foods and nutrients">
+                        <colgroup>
+                            <col style="width:37%"><col style="width:10%">
+                            <col style="width:13%"><col style="width:11%">
+                            <col style="width:11%"><col style="width:9%"><col style="width:9%">
+                        </colgroup>
+                        <thead>
+                            <tr><th scope="col">Food Item</th><th scope="col">Amount</th><th scope="col">Calories (kcal)</th><th scope="col">Protein (g)</th><th scope="col">Carbs (g)</th><th scope="col">Fat (g)</th><th scope="col">Fiber (g)</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><th scope="row" class="food-name">Cooked White Rice</th><td>111g</td><td>144</td><td>3.0</td><td>31.1</td><td>0.3</td><td>0.4</td></tr>
+<tr><th scope="row" class="food-name">All Gourmet Hash Brown</th><td>124g</td><td>116</td><td>2.0</td><td>16.0</td><td>4.0</td><td>2.0</td></tr>
+<tr><th scope="row" class="food-name">Uncooked Chicken Breast</th><td>138g</td><td>166</td><td>31.7</td><td>0.0</td><td>3.4</td><td>0.0</td></tr>
+<tr><th scope="row" class="food-name">GPR Classic Butter Cookies</th><td>31g</td><td>166</td><td>2.2</td><td>21.0</td><td>7.8</td><td>1.1</td></tr>
+<tr><th scope="row" class="food-name">Unsweetened Cocoa Powder</th><td>20g</td><td>46</td><td>3.9</td><td>11.6</td><td>2.7</td><td>7.4</td></tr>
+<tr><th scope="row" class="food-name">Yellow Tail Shiraz 2023</th><td>100ml</td><td>81</td><td>0.0</td><td>0.8</td><td>0.0</td><td>0.0</td></tr>
+
+                            <tr class="subtotal-row"><td colspan="2">🌅 Breakfast Subtotal</td><td>719</td><td>42.9</td><td>80.5</td><td>18.3</td><td>11.0</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="meal-block">
+                <div class="meal-header">
+                    <span class="meal-icon">🥘</span>
+                    <h3 class="meal-label">Lunch</h3>
+                    <div class="meal-label-line"></div>
+                </div>
+                <div class="table-responsive" tabindex="0" role="region" aria-label="Lunch food journal">
+                    <table class="nutrient-table" aria-label="Lunch foods and nutrients">
+                        <colgroup>
+                            <col style="width:37%"><col style="width:10%">
+                            <col style="width:13%"><col style="width:11%">
+                            <col style="width:11%"><col style="width:9%"><col style="width:9%">
+                        </colgroup>
+                        <thead>
+                            <tr><th scope="col">Food Item</th><th scope="col">Amount</th><th scope="col">Calories (kcal)</th><th scope="col">Protein (g)</th><th scope="col">Carbs (g)</th><th scope="col">Fat (g)</th><th scope="col">Fiber (g)</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><th scope="row" class="food-name">Cooked Corn Grits</th><td>200g</td><td>126</td><td>2.4</td><td>28.0</td><td>0.8</td><td>1.6</td></tr>
+<tr><th scope="row" class="food-name">Uncooked Chicken Breast</th><td>150g</td><td>180</td><td>34.5</td><td>0.0</td><td>3.8</td><td>0.0</td></tr>
+<tr><th scope="row" class="food-name">GPR Classic Butter Cookies</th><td>30g</td><td>161</td><td>2.1</td><td>20.4</td><td>7.5</td><td>1.1</td></tr>
+<tr><th scope="row" class="food-name">Unsweetened Cocoa Powder</th><td>20g</td><td>46</td><td>3.9</td><td>11.6</td><td>2.7</td><td>7.4</td></tr>
+<tr><th scope="row" class="food-name">Yellow Tail Shiraz 2023</th><td>100ml</td><td>81</td><td>0.0</td><td>0.8</td><td>0.0</td><td>0.0</td></tr>
+
+                            <tr class="subtotal-row"><td colspan="2">🥘 Lunch Subtotal</td><td>593</td><td>43.0</td><td>60.7</td><td>14.8</td><td>10.1</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="meal-block">
+                <div class="meal-header">
+                    <span class="meal-icon">🌙</span>
+                    <h3 class="meal-label">Dinner</h3>
+                    <div class="meal-label-line"></div>
+                </div>
+                <div class="table-responsive" tabindex="0" role="region" aria-label="Dinner food journal">
+                    <table class="nutrient-table" aria-label="Dinner foods and nutrients">
+                        <colgroup>
+                            <col style="width:37%"><col style="width:10%">
+                            <col style="width:13%"><col style="width:11%">
+                            <col style="width:11%"><col style="width:9%"><col style="width:9%">
+                        </colgroup>
+                        <thead>
+                            <tr><th scope="col">Food Item</th><th scope="col">Amount</th><th scope="col">Calories (kcal)</th><th scope="col">Protein (g)</th><th scope="col">Carbs (g)</th><th scope="col">Fat (g)</th><th scope="col">Fiber (g)</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><th scope="row" class="food-name">Cooked Corn Grits</th><td>200g</td><td>126</td><td>2.4</td><td>28.0</td><td>0.8</td><td>1.6</td></tr>
+<tr><th scope="row" class="food-name">Uncooked Chicken Breast</th><td>150g</td><td>180</td><td>34.5</td><td>0.0</td><td>3.8</td><td>0.0</td></tr>
+<tr><th scope="row" class="food-name">GPR Classic Butter Cookies</th><td>30g</td><td>161</td><td>2.1</td><td>20.4</td><td>7.5</td><td>1.1</td></tr>
+<tr><th scope="row" class="food-name">Unsweetened Cocoa Powder</th><td>25g</td><td>57</td><td>4.9</td><td>14.4</td><td>3.4</td><td>9.2</td></tr>
+
+                            <tr class="subtotal-row"><td colspan="2">🌙 Dinner Subtotal</td><td>524</td><td>43.9</td><td>62.8</td><td>15.5</td><td>11.9</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="table-responsive grand-total-table" tabindex="0" role="region" aria-label="Logged meal totals">
+                <table class="nutrient-table">
+                    <colgroup>
+                        <col style="width:37%"><col style="width:10%">
+                        <col style="width:13%"><col style="width:11%">
+                        <col style="width:11%"><col style="width:9%"><col style="width:9%">
+                    </colgroup>
+                    <thead>
+                        <tr style="background: var(--accent-blue);">
+                            <th colspan="2" class="grand-total-title">📊 LOGGED MEAL TOTAL</th>
+                            <th scope="col">1,836</th><th scope="col">129.8</th><th scope="col">204.0</th><th scope="col">48.5</th><th scope="col">32.9</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </section>
+
+        <section class="section" id="weight-trends" aria-labelledby="weight-trends-title">
+            <h2 class="section-title" id="weight-trends-title">Recorded Weight Trends</h2>
+            <div class="trend-grid">
+                <div class="trend-card">
+                    <div class="trend-card-icon">📉</div>
+                    <div class="trend-card-info">
+                        <div class="tc-label">Recent 7-Day Recorded Average</div>
+                        <div class="tc-value">148.9 lbs <span style="font-size:12px; font-weight:500; color:var(--text-muted);">(67.5 kg)</span></div>
+                        <div class="tc-delta text-muted"> Average of 2 recorded reading(s)</div>
+                    </div>
+                </div>
+                <div class="trend-card">
+                    <div class="trend-card-icon">⚖️</div>
+                    <div class="trend-card-info">
+                        <div class="tc-label">Observed Week-to-Week Difference</div>
+                        <div class="tc-value">— lbs <span style="font-size:12px; font-weight:500; color:var(--text-muted);">(— kg)</span></div>
+                        <div class="tc-delta text-muted">Insufficient data: ≥2 readings in each 7-day window</div>
+                    </div>
+                </div>
+                <div class="trend-card">
+                    <div class="trend-card-icon">💪</div>
+                    <div class="trend-card-info">
+                        <div class="tc-label">Reading Coverage</div>
+                        <div class="tc-value">2 recent / 0 prior</div>
+                        <div class="tc-delta text-muted">No muscle or body-fat changes are inferred from weight.</div>
+                    </div>
+                </div>
+            </div>
+            <p class="metric-footnote">Recorded-weight averages use dated observations only. Future weights, muscle changes, and outcome dates are not predicted.</p>
+        </section>
+
+        <section class="section" id="nutrition-references" aria-labelledby="nutrition-references-title">
+            <h2 class="section-title" id="nutrition-references-title">Nutrition References &amp; Calculations</h2>
+            <div class="metrics-grid">
+                <article class="metric-card"><h3 class="metric-label">Basal metabolic rate (BMR)</h3><div class="metric-value">1,506 <span class="metric-unit">kcal/day</span></div></article>
+                <article class="metric-card"><h3 class="metric-label">Estimated expenditure (TDEE)</h3><div class="metric-value">2,334 <span class="metric-unit">kcal/day</span></div></article>
+            </div>
+            <p class="metric-footnote">BMR and TDEE are estimates. Detailed formulas and the adult exercise protein reference are available below.</p>
+<details class="calculation-panel" id="calculation-breakdown">
+                <summary>
+                    <span class="calculation-chevron" aria-hidden="true"></span>
+                    <span class="calculation-headings">
+                        <span class="calculation-title">Calculation Breakdown</span>
+                        <span class="calculation-subtitle">Step-by-step formulas and profile-specific estimates · Same as the app's Calculation Breakdown pop-up</span>
+                    </span>
+                    <span class="calculation-toggle" aria-hidden="true">
+                        <span class="show-when-closed">Show details</span>
+                        <span class="show-when-open">Hide details</span>
+                    </span>
+                </summary>
+                <div class="calculation-body">
+                    <p class="calculation-intro">Calculated using the selected profile and journal values when this report was generated. Estimates are informational and do not change when the HTML file is reopened.</p>
+                    <div class="calculation-grid"><div class="calculation-item"><h3>How to read these figures</h3><p>All values are estimates, not strict limits. Calorie and macronutrient references are calculated from the profile fields shown in the main window. Calculations use full precision and round only for display.</p></div>
+<div class="calculation-item"><h3>1. Body weight conversion</h3><p>149.0 lb / 2.20462 = 67.59 kg.</p></div>
+<div class="calculation-item"><h3>2. Basal metabolic rate (BMR)</h3><p>Method: Katch-McArdle (body-fat estimate).
+Estimated lean body mass = 67.59 kg x (1 - 22.2/100) = 52.58 kg.
+BMR = 370 + (21.6 x 52.6 kg estimated LBM) = 1,506 kcal/day.
+BMR estimates energy expenditure at rest.</p></div>
+<div class="calculation-item"><h3>3. Total daily energy expenditure (TDEE)</h3><p>Activity: Moderate Exercise (3-5 days/week).
+TDEE = BMR x activity factor = 1,505.8 x 1.55 = 2,334 kcal/day.
+The activity factor is an estimate, not a measured expenditure.</p></div>
+<div class="calculation-item"><h3>4. Calorie reference</h3><p>Selected goal: Lose Weight.
+Goal offset = -min(500 kcal, 15% x 2,333.9 kcal) = -350 kcal. This percentage is an app planning assumption, not a universal clinical limit.
+Reference = TDEE + goal offset = 2,333.9 -350.1 = 1,984 kcal/day.
+UI near-reference band: 1,934 to 2,034 kcal/day (display tolerance only).
+Estimated unlogged food does not change this reference.</p></div>
+<div class="calculation-item"><h3>5. Protein reference</h3><p>Weight x 1.8 g/kg = 67.59 x 1.8 = 121.7 g/day.
+This fixed multiplier is an app reference for adults, not a requirement for everyone.</p></div>
+<div class="calculation-item"><h3>6. Fat reference</h3><p>(1,983.8 kcal x 30%) / 9 kcal/g = 66.1 g/day.
+The app&#x27;s comparison band is 44.1 to 77.1 g (20-35% of reference energy).</p></div>
+<div class="calculation-item"><h3>7. Carbohydrate reference</h3><p>Remaining energy after allocating protein and fat:
+(1,983.8 - (121.65 x 4) - (66.13 x 9)) / 4 = 225.5 g/day.
+The allocation is a reference, not a hard maximum.</p></div>
+<div class="calculation-item"><h3>8. Fiber reference</h3><p>(TDEE / 1,000) x 14 g = (2,333.9 / 1,000) x 14 = 32.7 g/day.
+Uses estimated maintenance energy, not the goal-adjusted calorie reference.</p></div>
+<div class="calculation-item"><h3>9. Energy intake accounting</h3><p>Logged food = 1,836 kcal.
+Estimated unlogged food = +100 kcal.
+Estimated total = 1,836 + 100 = 1,936 kcal.
+Difference from estimated TDEE = 1,935.6 - 2,333.9 = -398 kcal.
+Negative indicates intake below estimated TDEE; positive is above. Unlogged calories do not add invented protein, carb, fat, or fiber grams. The balance is an estimate, not a measured outcome.</p></div></div>
+<div class="metric-footnote">
+                ¹ BMR via Katch-McArdle (body-fat estimate): 370 + (21.6 x 52.6 kg estimated LBM) = 1,506 kcal.<br>
+                ² Adult exercise protein reference: 67.6 kg × 1.8 g/kg = 121.7 g (not an exact requirement).<br>
+                ³ TDEE and unlogged energy are estimates. Recorded-weight averages only use dated observations; no future weights, muscle changes, or outcome dates are predicted.
+            </div>
+                </div>
+            </details>
+            <!-- Separate print layout avoids native disclosure fragmentation across pages.
+                 Both views use the identical generated text from the calculation engine. -->
+            <div class="calculation-print-only">
+                <h3 class="calculation-print-title">Calculation Breakdown</h3>
+                <p class="calculation-intro">Profile-based calculation explanations at report generation time.</p>
+                <div class="calculation-grid"><div class="calculation-item"><h3>How to read these figures</h3><p>All values are estimates, not strict limits. Calorie and macronutrient references are calculated from the profile fields shown in the main window. Calculations use full precision and round only for display.</p></div>
+<div class="calculation-item"><h3>1. Body weight conversion</h3><p>149.0 lb / 2.20462 = 67.59 kg.</p></div>
+<div class="calculation-item"><h3>2. Basal metabolic rate (BMR)</h3><p>Method: Katch-McArdle (body-fat estimate).
+Estimated lean body mass = 67.59 kg x (1 - 22.2/100) = 52.58 kg.
+BMR = 370 + (21.6 x 52.6 kg estimated LBM) = 1,506 kcal/day.
+BMR estimates energy expenditure at rest.</p></div>
+<div class="calculation-item"><h3>3. Total daily energy expenditure (TDEE)</h3><p>Activity: Moderate Exercise (3-5 days/week).
+TDEE = BMR x activity factor = 1,505.8 x 1.55 = 2,334 kcal/day.
+The activity factor is an estimate, not a measured expenditure.</p></div>
+<div class="calculation-item"><h3>4. Calorie reference</h3><p>Selected goal: Lose Weight.
+Goal offset = -min(500 kcal, 15% x 2,333.9 kcal) = -350 kcal. This percentage is an app planning assumption, not a universal clinical limit.
+Reference = TDEE + goal offset = 2,333.9 -350.1 = 1,984 kcal/day.
+UI near-reference band: 1,934 to 2,034 kcal/day (display tolerance only).
+Estimated unlogged food does not change this reference.</p></div>
+<div class="calculation-item"><h3>5. Protein reference</h3><p>Weight x 1.8 g/kg = 67.59 x 1.8 = 121.7 g/day.
+This fixed multiplier is an app reference for adults, not a requirement for everyone.</p></div>
+<div class="calculation-item"><h3>6. Fat reference</h3><p>(1,983.8 kcal x 30%) / 9 kcal/g = 66.1 g/day.
+The app&#x27;s comparison band is 44.1 to 77.1 g (20-35% of reference energy).</p></div>
+<div class="calculation-item"><h3>7. Carbohydrate reference</h3><p>Remaining energy after allocating protein and fat:
+(1,983.8 - (121.65 x 4) - (66.13 x 9)) / 4 = 225.5 g/day.
+The allocation is a reference, not a hard maximum.</p></div>
+<div class="calculation-item"><h3>8. Fiber reference</h3><p>(TDEE / 1,000) x 14 g = (2,333.9 / 1,000) x 14 = 32.7 g/day.
+Uses estimated maintenance energy, not the goal-adjusted calorie reference.</p></div>
+<div class="calculation-item"><h3>9. Energy intake accounting</h3><p>Logged food = 1,836 kcal.
+Estimated unlogged food = +100 kcal.
+Estimated total = 1,836 + 100 = 1,936 kcal.
+Difference from estimated TDEE = 1,935.6 - 2,333.9 = -398 kcal.
+Negative indicates intake below estimated TDEE; positive is above. Unlogged calories do not add invented protein, carb, fat, or fiber grams. The balance is an estimate, not a measured outcome.</p></div></div>
+<div class="metric-footnote">
+                ¹ BMR via Katch-McArdle (body-fat estimate): 370 + (21.6 x 52.6 kg estimated LBM) = 1,506 kcal.<br>
+                ² Adult exercise protein reference: 67.6 kg × 1.8 g/kg = 121.7 g (not an exact requirement).<br>
+                ³ TDEE and unlogged energy are estimates. Recorded-weight averages only use dated observations; no future weights, muscle changes, or outcome dates are predicted.
+            </div>
+            </div>
+        </section>
+
+        <section class="section" id="nutrition-notes" aria-labelledby="nutrition-notes-title">
+            <h2 class="section-title" id="nutrition-notes-title">Nutrition Notes &amp; Interpretation</h2>
+            <div class="notes-box"><ol class="notes-list"><li><strong>1. Intake Accounting:</strong> Recorded meals contribute 1,836 kcal. Estimated unlogged food energy adds 100 kcal, giving an estimated total intake of 1,936 kcal. Estimated energy balance is <strong>-398 kcal</strong> (intake − TDEE). Estimated intake is below estimated TDEE for this day; this does not establish a long-term energy balance.</li>
+<li><strong>2. Protein Consistency:</strong> <em>Reference protein target reached.</em> Logged protein is 129.8 g against a selected adult exercise reference of 121.7 g. Individual needs vary; the number alone does not guarantee body-composition outcomes.</li>
+<li><strong>3. Carbohydrates &amp; Fat:</strong> Carbohydrates are <em>Near reference</em> and Fats are <em>Within suggested range</em>. These are reference allocations, not strict upper or lower limits. Consider overall food quality, energy availability and individual needs; the program cannot diagnose nutrient deficiency from these totals.</li>
+<li><strong>4. Dietary Fiber:</strong> Logged fiber: 32.9 g (<em>Reference met</em>). A range of fiber-containing foods supports a varied, balanced dietary pattern.</li>
+<li><strong>5. Recorded Weight Trends:</strong> 2 current-week and 0 prior-week reading(s) are available. At least two readings in each 7-day window are needed for a comparison; no weekly change is inferred from daily calorie estimates. Copied profile weights and legacy snapshots without a measurement marker are excluded.</li>
+<li><strong>6. Interpretation Limits:</strong> The report cannot identify fat or muscle changes from weight and protein alone. Single-day energy estimates cannot establish long-term trends or a precise future weight. Nutrition targets are adult planning references and not medical advice.</li></ol></div>
+        </section>
+
+        <div class="footer">
+            <strong>Nutrition Studio · Daily Nutrition Report</strong><br>
+            Selected log date: 11OCT2026 &nbsp;·&nbsp; Generated: 11 Oct 2026, 04:42 PM<br>
+            Informational report only. Logged foods, body measurements, targets, and expenditure estimates may contain uncertainty and are not medical advice.
+            <span class="footer-developer">Developed by Enteng Veluz</span>
+        </div>
+    </main>
+</body>
+</html>

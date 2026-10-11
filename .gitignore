@@ -25,7 +25,14 @@ dist/
 # Excel lock files and incomplete workbook saves
 # Workbooks, backups, reports, and snapshots are intentionally trackable for sync.
 ~$*.xlsx
-/.nutrition_app_*.xlsx
+.nutrition_app_*.xlsx
+
+# SQLite data and backups remain trackable; exclude active transaction files.
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+.nutrition_migration_*.sqlite
+.nutrition_backup_*.sqlite
 
 # Editor, operating-system, and temporary files
 .idea/
