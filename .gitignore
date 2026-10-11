@@ -22,15 +22,10 @@ dist/
 !.env.example
 /ui_settings.json
 
-# Personal nutrition data, workbook backups, and Excel lock files
-/nutrition_app.xlsx
-/nutrition_app_before_*.xlsx
+# Excel lock files and incomplete workbook saves
+# Workbooks, backups, reports, and snapshots are intentionally trackable for sync.
 ~$*.xlsx
 /.nutrition_app_*.xlsx
-
-# Generated client reports and JPG snapshots
-/*_Reports/
-/*_Snapshots/
 
 # Editor, operating-system, and temporary files
 .idea/

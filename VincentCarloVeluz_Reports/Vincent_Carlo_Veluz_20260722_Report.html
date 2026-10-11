@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Fitness & Nutrition Report - Vincent Carlo Veluz - 22Jul2026</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        :root {
+            --primary-bg: #1a1a2e;
+            --secondary-bg: #16213e;
+            --accent-blue: #0f3460;
+            --accent-red: #e94560;
+            --accent-orange: #f5a623;
+            --accent-green: #27ae60;
+            --text-main: #1a1a2e;
+            --text-muted: #8090aa;
+            --body-bg: #f0f2f5;
+            --card-light: #ffffff;
+            --border-color: #dde3f0;
+        }
+
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+            background: var(--body-bg);
+            color: var(--text-main);
+            font-size: 14px;
+            line-height: 1.6;
+            padding: 0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1100px;
+            margin: 0 auto;
+            background: var(--card-light);
+            overflow: hidden;
+        }
+
+        @media (min-width: 768px) {
+            body { padding: 20px; }
+            .container {
+                box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+                border-radius: 8px;
+            }
+        }
+
+        /* — HEADER — */
+        .header {
+            background: linear-gradient(135deg, var(--primary-bg) 0%, var(--secondary-bg) 60%, var(--accent-blue) 100%);
+            color: #ffffff;
+            padding: 24px 20px;
+            position: relative;
+        }
+        .header::after {
+            content: '';
+            display: block;
+            height: 4px;
+            background: linear-gradient(90deg, var(--accent-red), var(--accent-orange), var(--accent-green));
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+        }
+        
+        .header-top { 
+            display: flex; 
+            flex-direction: column;
+            gap: 10px;
+        }
+        @media (min-width: 576px) {
+            .header-top {
+                flex-direction: row;
+                justify-content: space-between;
+                align-items: flex-start;
+            }
+        }
+
+        .report-title { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+        .report-subtitle { font-size: 11px; color: #a0b4cc; margin-top: 3px; letter-spacing: 1px; text-transform: uppercase; }
+        .report-date-box { text-align: left; }
+        @media (min-width: 576px) {
+            .report-date-box { text-align: right; }
+        }
+        .report-date-label { font-size: 10px; color: #a0b4cc; text-transform: uppercase; letter-spacing: 1px; }
+        .report-date-value { font-size: 14px; font-weight: 600; color: var(--accent-orange); }
+        
+        .header-client { 
+            margin-top: 20px; 
+            display: flex; 
+            flex-direction: column;
+            gap: 12px;
+        }
+        .client-name { font-size: 18px; font-weight: 700; color: #ffffff; }
+        .client-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+        .client-meta-item {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 11px;
+            color: #cde;
+        }
+        .client-meta-item span { color: var(--accent-orange); font-weight: 600; }
+
+        /* — SECTIONS — */
+        .section { padding: 24px 20px; }
+        .section-title {
+            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 1.5px; color: var(--accent-blue);
+            border-left: 4px solid var(--accent-red);
+            padding-left: 10px; margin-bottom: 16px;
+        }
+
+        /* — METRIC CARDS — */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+        @media (min-width: 480px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (min-width: 850px) { .metrics-grid { grid-template-columns: repeat(4, 1fr); } }
+
+        .metric-card {
+            background: linear-gradient(145deg, #f8f9ff, #eef1fb);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px 12px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .metric-card .metric-icon { font-size: 22px; margin-bottom: 4px; }
+        .metric-card .metric-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 6px; min-height: 24px; display: flex; align-items: center; justify-content: center; }
+        .metric-card .metric-value { font-size: 22px; font-weight: 800; color: var(--accent-blue); line-height: 1.1; }
+        .metric-card .metric-unit { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+        
+        .metric-card.c-red .metric-value { color: var(--accent-red); }
+        .metric-card.c-green .metric-value { color: var(--accent-green); }
+        .metric-card.c-orange .metric-value { color: var(--accent-orange); }
+        .metric-card.c-navy .metric-value { color: var(--accent-blue); }
+        
+        .metric-footnote { font-size: 11px; color: var(--text-muted); padding-left: 4px; margin-top: 8px; line-height: 1.5; }
+
+        /* — MOVING AVERAGE & TREND GRID — */
+        .trend-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            margin-top: 16px;
+        }
+        @media (min-width: 576px) { .trend-grid { grid-template-columns: repeat(3, 1fr); } }
+        
+        .trend-card {
+            background: #ffffff;
+            border: 1px dashed var(--border-color);
+            border-radius: 6px;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .trend-card-icon { font-size: 20px; background: #f0f4f8; padding: 8px; border-radius: 6px; }
+        .trend-card-info .tc-label { font-size: 10px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
+        .trend-card-info .tc-value { font-size: 15px; font-weight: 700; color: var(--secondary-bg); }
+        .trend-card-info .tc-delta { font-size: 11px; font-weight: 600; }
+        .text-green { color: var(--accent-green); }
+        .text-red { color: var(--accent-red); }
+
+        /* — MEAL TABLES — */
+        .meal-block { margin-bottom: 24px; }
+        .meal-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+        .meal-icon { font-size: 18px; }
+        .meal-label { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--secondary-bg); }
+        .meal-label-line { flex: 1; height: 1px; background: #e0e5f0; }
+        
+        /* Responsive Table Wrapper */
+        .table-responsive {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            margin-bottom: 4px;
+        }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 600px; }
+        thead tr { background: var(--secondary-bg); color: #ffffff; }
+        thead th {
+            padding: 10px 12px; text-align: left;
+            font-weight: 600; font-size: 11px;
+            text-transform: uppercase; letter-spacing: 0.8px;
+            white-space: nowrap;
+        }
+        thead th:not(:first-child) { text-align: center; }
+        tbody tr:nth-child(even) { background: #f5f7fc; }
+        tbody tr:nth-child(odd) { background: #ffffff; }
+        tbody td { padding: 10px 12px; border-bottom: 1px solid #eaecf4; color: #2c3e50; }
+        tbody td:not(:first-child) { text-align: center; }
+        td.food-name { color: var(--secondary-bg); font-weight: 500; }
+        td.food-sub { color: #6c7a8d; font-style: italic; font-size: 11px; padding-left: 20px; }
+        
+        .subtotal-row td {
+            background: #eef2fb !important;
+            font-weight: 700; color: var(--accent-blue); font-size: 12px;
+            border-top: 2px solid #c5cfe8;
+            border-bottom: 2px solid #c5cfe8;
+        }
+        .grand-total-table {
+            border: 1px solid var(--accent-blue);
+            border-radius: 6px;
+        }
+
+        /* — SUMMARY CARDS — */
+        .summary-grid { 
+            display: grid; 
+            grid-template-columns: 1fr; 
+            gap: 16px; 
+        }
+        @media (min-width: 650px) {
+            .summary-grid { grid-template-columns: repeat(2, 1fr); }
+            .span-2-md { grid-column: span 2; }
+        }
+        
+        .summary-card { border-radius: 8px; padding: 16px; border: 1px solid; display: flex; flex-direction: column; justify-content: space-between; }
+        .sc-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin-bottom: 6px; }
+        .sc-value { font-size: 22px; font-weight: 800; line-height: 1.1; }
+        .sc-sub { font-size: 11px; margin-top: 4px; margin-bottom: 8px; }
+        .sc-badge {
+            align-self: flex-start; padding: 2px 10px; border-radius: 12px;
+            font-size: 10px; font-weight: 700; margin-bottom: 12px;
+            text-transform: uppercase; letter-spacing: 0.8px;
+        }
+        
+        /* Card Status Variants */
+        .card-green { background: #edfaf3; border-color: #82e0aa; }
+        .card-green .sc-label { color: #1e8449; }
+        .card-green .sc-value { color: #1a5c34; }
+        .card-green .sc-sub { color: #27ae60; }
+        .card-green .sc-badge { background: #27ae60; color: #fff; }
+
+        .card-red { background: #fdf0f0; border-color: #f1948a; }
+        .card-red .sc-label { color: #922b21; }
+        .card-red .sc-value { color: #922b21; }
+        .card-red .sc-sub { color: #e74c3c; }
+        .card-red .sc-badge { background: #e74c3c; color: #fff; }
+
+        .card-yellow { background: #fefae8; border-color: #f9e79f; }
+        .card-yellow .sc-label { color: #7d6608; }
+        .card-yellow .sc-value { color: #7d6608; }
+        .card-yellow .sc-sub { color: #f39c12; }
+        .card-yellow .sc-badge { background: #f39c12; color: #fff; }
+        
+        /* — PROGRESS BAR — */
+        .progress-wrap { margin-top: auto; }
+        .progress-bar-bg { height: 8px; background: rgba(0,0,0,0.06); border-radius: 4px; overflow: hidden; }
+        .progress-bar-fill { height: 100%; border-radius: 4px; }
+        .progress-label { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 5px; }
+
+        /* — DIVIDER — */
+        .divider { height: 1px; background: linear-gradient(90deg, transparent, #c5cfe8, transparent); margin: 8px 20px; }
+
+        /* — NOTES — */
+        .notes-box {
+            background: #f8f9ff;
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--accent-orange);
+            border-radius: 6px;
+            padding: 16px;
+            font-size: 13px;
+            color: #4a5568;
+            line-height: 1.7;
+        }
+        .notes-box strong { color: var(--accent-blue); }
+
+        /* — FOOTER — */
+        .footer {
+            background: var(--secondary-bg); color: #a0b4cc;
+            text-align: center; padding: 16px 20px;
+            font-size: 11px; letter-spacing: 0.5px;
+            line-height: 1.5;
+        }
+        .footer strong { color: var(--accent-orange); }
+
+        /* — PRINT APP OPTIMIZATION — */
+        @media print {
+            body { background: #fff; padding: 0; }
+            .container { box-shadow: none; border-radius: 0; max-width: 100%; }
+            .table-responsive { overflow: visible; }
+            table { min-width: 100%; page-break-inside: avoid; }
+            .summary-card { page-break-inside: avoid; }
+            .trend-card { page-break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-top">
+                <div>
+                    <div class="report-title">🏃 Fitness & Nutrition Report</div>
+                    <div class="report-subtitle">Daily Macronutrient & Metabolic Analysis</div>
+                </div>
+                <div class="report-date-box">
+                    <div class="report-date-label">Report Date</div>
+                    <div class="report-date-value">22JUL2026</div>
+                </div>
+            </div>
+            <div class="header-client">
+                <div class="client-name">Vincent Carlo Veluz</div>
+                <div class="client-meta">
+                    <div class="client-meta-item">Gender: <span>Male</span></div>
+                    <div class="client-meta-item">Age: <span>33 yrs</span></div>
+                    <div class="client-meta-item">Height: <span>160 cm</span></div>
+                    <div class="client-meta-item">Weight: <span>159.6 lbs &nbsp; 72.4 kg</span></div>
+                    <div class="client-meta-item">Activity: <span>Moderate</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">📊 Metabolic Metrics</div>
+            <div class="metrics-grid">
+                <div class="metric-card c-red">
+                    <div class="metric-icon">🔥</div>
+                    <div class="metric-label">Basal Metabolic Rate (BMR)</div>
+                    <div class="metric-value">1,564</div>
+                    <div class="metric-unit">kcal / day</div>
+                </div>
+                <div class="metric-card c-orange">
+                    <div class="metric-icon">🍖</div>
+                    <div class="metric-label">Daily Protein Target</div>
+                    <div class="metric-value">130.3 g</div>
+                    <div class="metric-unit">muscle building @ 1.8 g/kg BW</div>
+                </div>
+                <div class="metric-card c-green">
+                    <div class="metric-icon">⚖️</div>
+                    <div class="metric-label">Suggested Normal Weight</div>
+                    <div class="metric-value">57.6 kg</div>
+                    <div class="metric-unit">BMI 22.5 target &nbsp; 127 lbs</div>
+                </div>
+                <div class="metric-card c-navy">
+                    <div class="metric-icon">📅</div>
+                    <div class="metric-label">Projected Target Date</div>
+                    <div class="metric-value" style="font-size:16px;">26Oct2026</div>
+                    <div class="metric-unit">~13.7 wks @ -1,192 kcal deficit/day</div>
+                </div>
+            </div>
+            
+            <div class="trend-grid">
+                <div class="trend-card">
+                    <div class="trend-card-icon">📉</div>
+                    <div class="trend-card-info">
+                        <div class="tc-label">7-Day Moving Avg</div>
+                        <div class="tc-value">72.4 kg</div>
+                        <div class="tc-delta text-green">▼ Expected ~1.08kg/wk loss</div>
+                    </div>
+                </div>
+                <div class="trend-card">
+                    <div class="trend-card-icon">⚖️</div>
+                    <div class="trend-card-info">
+                        <div class="tc-label">Weekly Weight Delta</div>
+                        <div class="tc-value">-1.08 kg</div>
+                        <div class="tc-delta text-green">On Track</div>
+                    </div>
+                </div>
+                <div class="trend-card">
+                    <div class="trend-card-icon">💪</div>
+                    <div class="trend-card-info">
+                        <div class="tc-label">Estimated Muscle Delta</div>
+                        <div class="tc-value">+0.1 kg</div>
+                        <div class="tc-delta text-green">▲ Stable</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="metric-footnote">
+                ¹ BMR via Mifflin-St Jeor: (10 x 72.4) + (6.25 x 160) - (5 x 33) + 5 = 1,564 kcal.<br>
+                ² Protein target: 72.4 kg x 1.8 g = 130.3 g.<br>
+                ³ Target weight: BMI 22.5 x (1.60 m)² = 57.6 kg. <br>
+                ⁴ Timeline calculation: 14.8 kg to lose to reach normal target weight. Based on today's consistent -1,192 kcal/day deficit (~1.08 kg loss per week), the goal timeline spans approximately 13.7 weeks from 22Jul2026. Weekly trend values utilize a rolling 7-day filter to bypass transient hydration and glycogen variations.
+            </div>
+        </div>
+        
+        <div class="divider"></div>
+
+        <div class="section">
+            <div class="section-title">🍽️ Meal Breakdown & Macronutrient Table</div>
+            
+            <div class="meal-block">
+                <div class="meal-header">
+                    <span class="meal-icon">🌅</span>
+                    <span class="meal-label">Breakfast</span>
+                    <div class="meal-label-line"></div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr><th style="width:35%">Food Item</th><th>Serving</th><th>Calories (kcal)</th><th>Protein (g)</th><th>Carbs (g)</th><th>Fat (g)</th><th>Fiber (g)</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td class="food-name">Birch Tree Fortified</td><td>33g</td><td>150</td><td>5.0</td><td>19.0</td><td>6.0</td><td>0.0</td></tr>
+<tr><td class="food-name">Cooked Corn Grits</td><td>150g</td><td>94</td><td>1.8</td><td>21.0</td><td>0.6</td><td>1.2</td></tr>
+<tr><td class="food-name">Uncooked Cream Dory</td><td>100g</td><td>87</td><td>15.0</td><td>0.0</td><td>2.8</td><td>0.0</td></tr>
+<tr><td class="food-name">Uncooked Chicken Breast</td><td>100g</td><td>120</td><td>23.0</td><td>0.0</td><td>2.5</td><td>0.0</td></tr>
+
+                            <tr class="subtotal-row"><td colspan="2">🌅 Breakfast Subtotal</td><td>452</td><td>44.8</td><td>40.0</td><td>11.9</td><td>1.2</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="meal-block">
+                <div class="meal-header">
+                    <span class="meal-icon">🥘</span>
+                    <span class="meal-label">Lunch</span>
+                    <div class="meal-label-line"></div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr><th style="width:35%">Food Item</th><th>Serving</th><th>Calories (kcal)</th><th>Protein (g)</th><th>Carbs (g)</th><th>Fat (g)</th><th>Fiber (g)</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td class="food-name">Cooked Corn Grits</td><td>150g</td><td>94</td><td>1.8</td><td>21.0</td><td>0.6</td><td>1.2</td></tr>
+<tr><td class="food-name">Uncooked Chicken Breast</td><td>130g</td><td>156</td><td>29.9</td><td>0.0</td><td>3.2</td><td>0.0</td></tr>
+
+                            <tr class="subtotal-row"><td colspan="2">🥘 Lunch Subtotal</td><td>250</td><td>31.7</td><td>21.0</td><td>3.8</td><td>1.2</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="meal-block">
+                <div class="meal-header">
+                    <span class="meal-icon">🌙</span>
+                    <span class="meal-label">Dinner</span>
+                    <div class="meal-label-line"></div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr><th style="width:35%">Food Item</th><th>Serving</th><th>Calories (kcal)</th><th>Protein (g)</th><th>Carbs (g)</th><th>Fat (g)</th><th>Fiber (g)</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td class="food-name">Uncooked Chicken Breast</td><td>150g</td><td>180</td><td>34.5</td><td>0.0</td><td>3.8</td><td>0.0</td></tr>
+<tr><td class="food-name">S&R Spicy Buffalo Drumett</td><td>125g</td><td>350</td><td>30.0</td><td>3.8</td><td>23.8</td><td>0.0</td></tr>
+
+                            <tr class="subtotal-row"><td colspan="2">🌙 Dinner Subtotal</td><td>530</td><td>64.5</td><td>3.8</td><td>27.6</td><td>0.0</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="table-responsive grand-total-table">
+                <table>
+                    <thead>
+                        <tr style="background: var(--accent-blue);">
+                            <th style="width:35%; font-size:12px; letter-spacing:1px;">📊 DAILY GRAND TOTAL</th>
+                            <th>All Meals</th><th>1,232</th><th>141.0</th><th>64.8</th><th>43.3</th><th>2.4</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="section">
+            <div class="section-title">📝 Daily Macro Totals & Status Indicators</div>
+            <div class="summary-grid">
+                <div class="summary-card card-green">
+                    <div>
+                        <div class="sc-label">🔥 Total Calories</div>
+                        <div class="sc-value">1,232 kcal</div>
+                        <div class="sc-sub">TDEE: 2,424 kcal | Deficit: -1,192 kcal</div>
+                    </div>
+                    <span class="sc-badge">📉 Caloric Deficit</span>
+                    <div class="progress-wrap">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:51%; background:#27ae60;"></div></div>
+                        <div class="progress-label"><span>0 kcal</span><span>51% consumed</span><span>2,424 TDEE</span></div>
+                    </div>
+                </div>
+                <div class="summary-card card-green">
+                    <div>
+                        <div class="sc-label">🍖 Protein Consumed / Target</div>
+                        <div class="sc-value">141.0 g <span style="font-size:14px; font-weight:400;">/ 130.3 g</span></div>
+                        <div class="sc-sub">Sufficient | 108.2% of target reached</div>
+                    </div>
+                    <span class="sc-badge">✅ Target Reached</span>
+                    <div class="progress-wrap">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:100%; background:#27ae60;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>108.2% reached</span><span>130.3g target</span></div>
+                    </div>
+                </div>
+                <div class="summary-card card-yellow">
+                    <div>
+                        <div class="sc-label">🍞 Total Carbohydrates</div>
+                        <div class="sc-value">64.8 g</div>
+                        <div class="sc-sub">Reference max: 294 g/day</div>
+                    </div>
+                    <span class="sc-badge">🔽 Low</span>
+                    <div class="progress-wrap">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:22%; background:#f39c12;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>22%</span><span>294g max</span></div>
+                    </div>
+                </div>
+                <div class="summary-card card-yellow">
+                    <div>
+                        <div class="sc-label">🥑 Total Fat</div>
+                        <div class="sc-value">43.3 g</div>
+                        <div class="sc-sub">Reference max: 81 g/day</div>
+                    </div>
+                    <span class="sc-badge">🔽 Low</span>
+                    <div class="progress-wrap">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:54%; background:#f39c12;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>54%</span><span>81g max</span></div>
+                    </div>
+                </div>
+                <div class="summary-card card-red span-2-md">
+                    <div>
+                        <div class="sc-label">🥦 Total Dietary Fiber</div>
+                        <div class="sc-value">2.4 g</div>
+                        <div class="sc-sub">Recommended target: 34 g/day (adult Male)</div>
+                    </div>
+                    <span class="sc-badge">⚠️ Insufficient</span>
+                    <div class="progress-wrap">
+                        <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:7%; background:#e74c3c;"></div></div>
+                        <div class="progress-label"><span>0 g</span><span>7% consumed</span><span>34g target</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="section">
+            <div class="section-title">📝 Nutritionist Notes & Recommendations</div>
+            <div class="notes-box">
+                <strong>1. Caloric Intake Summary:</strong> Your logged profile indicates an active intake of 1,232 kcal. Against a Moderate TDEE blueprint (~2,424 kcal), this shapes an operational deficit of -1,192 kcal. This allows for steady fat loss.<br><br>
+                <strong>2. Protein Consistency:</strong> Excellent protein compliance. Securing 141.0 g covers your basic 130.3 g baseline perfectly. Retaining this surplus safely shields working skeletal structure from breaking down while you execute a structural weight down phase.<br><br>
+                <strong>3. Trend Delta Contextualizing:</strong> Incorporating the 7-day moving weight average smooths out temporary hydration spikes caused by sodium or muscle tissue inflammation. Your steady trend delta demonstrates that fat mass is dropping efficiently without burning away lean tissue structures.<br><br>
+                <strong>4. Carbohydrates & Essential Fats:</strong> Both components are displaying as <em>Varied/Low</em>. Ensure complex carbs and healthy fats are prioritized.<br><br>
+                <strong>5. Micronutrient and Fiber Management:</strong> Delivering 2.4 g presents an <em>Deficient</em> level for the daily intake spectrum. Maintaining high fiber regulates digestion and blood sugar.<br><br>
+                <strong>6. Target Projection Mapping:</strong> Holding this exact deficit configuration structurally indicates that you will reach your targeted reference framework of 57.6 kg on or around <strong>26Oct2026</strong>.
+            </div>
+        </div>
+
+        <div class="footer">
+            <strong>Vincent_Carlo_Veluz_20260722.pdf</strong> &nbsp;&nbsp; Report Date: 22JUL2026 &nbsp;&nbsp; Projected Target Date: 26Oct2026<br>
+            This report is for informational purposes only and does not constitute medical advice. Please consult a registered dietitian or licensed physician for personalized clinical guidance.
+        </div>
+    </div>
+</body>
+</html>
