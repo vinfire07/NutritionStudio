@@ -1,0 +1,46 @@
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local Python environments and build output
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# Local configuration (keep example environment files)
+.env
+.env.*
+!.env.example
+/ui_settings.json
+
+# Personal nutrition data, workbook backups, and Excel lock files
+/nutrition_app.xlsx
+/nutrition_app_before_*.xlsx
+~$*.xlsx
+/.nutrition_app_*.xlsx
+
+# Generated client reports and JPG snapshots
+/*_Reports/
+/*_Snapshots/
+
+# Editor, operating-system, and temporary files
+.idea/
+.vscode/
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+*.log
+*.tmp
+*.swp
+*.swo
+*~

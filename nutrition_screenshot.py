@@ -1,0 +1,171 @@
+"""Render a phone-friendly JPG nutrition snapshot."""
+import math
+import os
+import tempfile
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+SCREENSHOT_WIDTH = 1440
+# Extra breathing room for phone viewers that overlay controls at image edges.
+SNAPSHOT_VERTICAL_PADDING = 240
+
+
+def screenshot_font(size, bold=False):
+    candidates = (
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf" if bold else "C:/Windows/Fonts/segoeui.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    )
+    for candidate in candidates:
+        try:
+            return ImageFont.truetype(candidate, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def wrap_screenshot_text(text, font, width):
+    """Wrap words and long unbroken names to measured pixel widths."""
+    lines, line = [], ""
+    for word in str(text).split():
+        trial = f"{line} {word}" if line else word
+        if font.getlength(trial) <= width:
+            line = trial
+            continue
+        if line:
+            lines.append(line)
+            line = ""
+        while font.getlength(word) > width:
+            low, high = 1, len(word)
+            while low < high:
+                middle = (low + high + 1) // 2
+                if font.getlength(word[:middle]) <= width:
+                    low = middle
+                else:
+                    high = middle - 1
+            lines.append(word[:low])
+            word = word[low:]
+        line = word
+    if line:
+        lines.append(line)
+    return lines or [""]
+
+
+def screenshot_layout(data, width=SCREENSHOT_WIDTH):
+    """Measure the entire snapshot before allocating its image canvas."""
+    if not 720 <= width <= SCREENSHOT_WIDTH:
+        raise ValueError("Snapshot width must be between 720 and 1440 pixels")
+    scale = width / SCREENSHOT_WIDTH
+    margin = round(80 * scale)
+    vertical_padding = round(SNAPSHOT_VERTICAL_PADDING * scale)
+    content_width = width - 2 * margin
+    ink, muted = "#18222B", "#526170"
+    fonts, operations = {}, []
+    y = margin + vertical_padding
+
+    def font(size, bold=False):
+        key = (max(12, round(size * scale)), bold)
+        if key not in fonts:
+            fonts[key] = screenshot_font(*key)
+        return fonts[key]
+
+    def text(value, size=44, bold=False, align="left", color=ink, gap=14):
+        nonlocal y
+        face = font(size, bold)
+        for line in wrap_screenshot_text(value, face, content_width):
+            length = face.getlength(line)
+            x = margin if align == "left" else (width - length) / 2
+            operations.append(("text", (x, y), line, face, color))
+            y += round(size * 1.35 * scale)
+        y += round(gap * scale)
+
+    def rule():
+        nonlocal y
+        y += round(14 * scale)
+        operations.append(("rule", (margin, y, width - margin, y), None, None, "#D4DDE5"))
+        y += round(32 * scale)
+
+    def columns(values, edges, size=42, bold=False, right=()):
+        nonlocal y
+        face = font(size, bold)
+        lines = [wrap_screenshot_text(value, face, end - start) for value, (start, end) in zip(values, edges)]
+        line_height = round(size * 1.35 * scale)
+        for column, ((start, end), wrapped) in enumerate(zip(edges, lines)):
+            for offset, line in enumerate(wrapped):
+                x = end - face.getlength(line) if column in right else start
+                operations.append(("text", (x, y + offset * line_height), line, face, ink))
+        y += max(map(len, lines)) * line_height + round(18 * scale)
+
+    text("NUTRITION STUDIO", 66, True, "center")
+    text("DAILY NUTRITION SNAPSHOT", 34, align="center", color=muted)
+    text(data["date"], 40, align="center")
+    rule()
+    text(data["client"], 50, True)
+    for line in data["profile"]:
+        text(line, 38, color=muted, gap=10)
+    rule()
+
+    quantity_width, gutter = round(230 * scale), round(40 * scale)
+    food_edges = ((margin, width - margin - quantity_width - gutter),
+                  (width - margin - quantity_width, width - margin))
+    for meal, items in data["meals"].items():
+        text(meal.upper(), 48, True)
+        columns(("Food Item", "Amount"), food_edges, 36, True, right=(1,))
+        if not items:
+            text("No foods logged", 40, color=muted)
+        for item in items:
+            columns((item["food"], item["amount"]), food_edges, right=(1,))
+        rule()
+
+    text("NUTRITION REFERENCES", 48, True)
+    for label, value in data["energy"]:
+        columns((label, value), ((margin, margin + round(620 * scale)),
+                                (margin + round(660 * scale), width - margin)), 40, right=(1,))
+    rule()
+    # Equal numeric columns keep Intake, Reference, and % Ref. evenly spaced.
+    nutrient_width = round(360 * scale)
+    numeric_width = (content_width - nutrient_width - 3 * gutter) / 3
+    reference_edges = [(margin, margin + nutrient_width)]
+    column_start = margin + nutrient_width + gutter
+    for _ in range(3):
+        reference_edges.append((round(column_start), round(column_start + numeric_width)))
+        column_start += numeric_width + gutter
+    columns(("Nutrient", "Intake", "Reference", "% Ref."), reference_edges, 36, True, right=(1, 2, 3))
+    for row in data["references"]:
+        columns(row, reference_edges, 40, right=(1, 2, 3))
+    rule()
+    text("Generated by Nutrition Studio App", 32, align="center", color=muted)
+    text(data["credit"], 32, align="center", color=muted)
+    height = math.ceil(y + margin + vertical_padding)
+    if height > 65000:
+        raise ValueError("This snapshot is too tall for a single JPG image")
+    return (width, height), operations
+
+
+def save_screenshot_jpg(data, destination, width=SCREENSHOT_WIDTH):
+    """Write an RGB JPG atomically so a failed export preserves the previous file."""
+    dimensions, operations = screenshot_layout(data, width)
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    image = Image.new("RGB", dimensions, "white")
+    temporary = None
+    try:
+        drawing = ImageDraw.Draw(image)
+        for kind, coordinates, value, font, color in operations:
+            if kind == "text":
+                drawing.text(coordinates, value, font=font, fill=color, anchor="lt")
+            else:
+                drawing.line(coordinates, fill=color, width=max(1, round(2 * width / SCREENSHOT_WIDTH)))
+        descriptor, temporary = tempfile.mkstemp(prefix=".screenshot_", suffix=".jpg", dir=destination.parent)
+        os.close(descriptor)
+        image.save(temporary, format="JPEG", quality=95, optimize=True, progressive=True)
+        os.replace(temporary, destination)
+        temporary = None
+    finally:
+        image.close()
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
+    return destination
