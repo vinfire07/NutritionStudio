@@ -110,15 +110,21 @@ def build_profile_controls(self):
             fields.append(field)
             if spec["title"] == "BMI":
                 self.bmi_label = control
+            if spec["title"] == "Age":
+                self.age_label = control
+            if spec["title"] == "Gender":
+                self.gender_label = control
             if spec["title"] == "Name":
                 self.profile_cb = control
         self._profile_grid_groups[key] = (container, fields, maximum_columns)
 
     add_group("personal", "PERSONAL INFORMATION", [
         dict(title="Age", variable=self.prof_age,
-             validator=self.vcmd_int, preferred_width=90),
+             read_only=True, preferred_width=90,
+             help_text="Calculated from Birth date in Database Management > Profiles for the selected log date. Existing historical logs retain their recorded age."),
         dict(title="Gender", variable=self.prof_gender,
-             choices=["Male", "Female"], preferred_width=150),
+             read_only=True, preferred_width=150,
+             help_text="Change Gender in Database Management > Profiles."),
     ], maximum_columns=3)
 
     # Profile switching saves the previous date/profile context first.

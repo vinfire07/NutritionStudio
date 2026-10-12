@@ -229,6 +229,7 @@ class JournalState:
         today = today or datetime.date.today()
         if date == today.strftime("%d%b%Y") and profile in self.presets:
             updated = {key: value for key, value in saved.items() if key != "weight_recorded"}
+            updated = {**self.presets[profile], **updated}
             if self.presets[profile] != updated:
                 self.presets[profile] = updated
                 self.pending_profiles[profile] = updated

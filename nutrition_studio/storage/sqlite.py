@@ -12,6 +12,7 @@ import tempfile
 import uuid
 
 from nutrition_studio.domain.calculations import MEALS, MACROS, nonnegative_number
+from nutrition_studio.domain.profiles import normalize_birthday, profile_age
 from nutrition_studio.storage.workbook import read_workbook, decode_log_rows, JournalData
 
 SCHEMA_VERSION = 1
@@ -163,6 +164,10 @@ def read_database(path):
             raise ValueError("SQLite integrity check failed.")
         foods = {name: json.loads(data) for name, data in connection.execute("SELECT name,payload FROM foods ORDER BY position")}
         profiles = {name: json.loads(data) for name, data in connection.execute("SELECT name,payload FROM profiles ORDER BY position")}
+        for profile in profiles.values():
+            if profile.get("birthday"):
+                profile["birthday"] = normalize_birthday(profile["birthday"])
+                profile["age"] = profile_age(profile)
         logs, days = {}, {}
         for date, client, meal, data in connection.execute("SELECT date,profile,meal,payload FROM meal_logs ORDER BY date,profile,meal,position"):
             context = (_display_date(date), client)
@@ -278,7 +283,7 @@ def editor_table(path, sheet):
                 *(f"{food[key]:g}" for key in MACROS), "Y" if food.get("has_default") else "", "Y" if food.get("is_hidden") else ""]
                                for name, food in data.foods.items()]]
     if sheet == "Profiles":
-        return [PROFILE_HEADERS, *[[name, *(profile.get(key, "") for key in PROFILE_KEYS)]
+        return [[*PROFILE_HEADERS, "Birth date"], *[[name, *(profile_age(profile) if key == "age" else profile.get(key, "") for key in PROFILE_KEYS), profile.get("birthday", "")]
                                    for name, profile in data.profiles.items()]]
     raise ValueError(f"Unsupported editor table: {sheet}")
 
@@ -287,6 +292,8 @@ def save_editor_records(path, sheet, records, renames, revision):
     """Save definitions and rename historical references in one transaction."""
     from nutrition_studio.storage.workbook import parse_food_rows, parse_profile_rows
     headers = FOOD_HEADERS if sheet == "FoodItems" else PROFILE_HEADERS
+    if sheet == "Profiles" and records and len(records[0]) > len(PROFILE_HEADERS):
+        headers = [*PROFILE_HEADERS, "Birth date"]
     if sheet not in ("FoodItems", "Profiles"):
         raise ValueError("Unsupported editor table")
     names = [str(row[0]).strip() for row in records]
@@ -306,6 +313,8 @@ def save_editor_records(path, sheet, records, renames, revision):
             if table == "foods":
                 connection.execute("INSERT INTO foods VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", _food_values(name, values, position, origin))
             else:
+                if original:
+                    values = {**original[1], **values}
                 values["adjustment"] = original[1].get("adjustment", "0") if original else "0"
                 connection.execute("INSERT INTO profiles VALUES(?,?,?,?)", (name, position, origin, encode(values)))
         # Resolve mappings from original values, so rename chains do not cascade.

@@ -18,6 +18,7 @@ lives beside its renderer at `nutrition_studio/exports/report_template.html`.
 | `nutrition_app.py`, `nutrition_studio/__main__.py` | Supported launchers; importing nutrition_app aliases the real app module for compatibility. |
 | `nutrition_studio/app.py` | Main window, profile and food-journal controls, pending edits, context navigation, and coordination of saves and exports. |
 | `nutrition_studio/ui/date_controls.py` | Client/date toolbar construction and Select Date, Duplicate, and Switch calendar dialogs. |
+| `nutrition_studio/ui/birth_date.py` | Birth date calendar with month/year navigation, explicit confirmation, cancellation, and restoration of the profile editor modal grab. |
 | `nutrition_studio/ui/profile_controls.py` | Profile field/group construction, validation bindings, and selection controls. |
 | `nutrition_studio/ui/operations.py` | Main-thread task polling, temporary control locks, error callbacks, and deferred closing. |
 | `nutrition_studio/tasks.py` | One ordered background worker, validated storage loading, and file export operations from captured ordinary values. |
@@ -25,6 +26,7 @@ lives beside its renderer at `nutrition_studio/exports/report_template.html`.
 | `nutrition_studio/domain/state.py` | Plain journal records, row drafts, committed/edit snapshots, context, weight provenance, pending profile updates, and save feedback. |
 | `nutrition_studio/ui/meal_row.py` | One row's widgets, keyboard actions, edit controls, preview updates, and autocomplete; record metadata delegates to `MealRowState`. |
 | `nutrition_studio/domain/metrics.py` | Nutrient names, units, formatting precision, worksheet aliases, and HTML token mappings shared by calculations, UI, storage, and reports. |
+| `nutrition_studio/domain/profiles.py` | Birth date validation, completed-year ages at a selected date, and legacy-age fallback without widgets/storage imports. |
 | `nutrition_studio/domain/calculations.py` | Full-precision nutrition calculations, BMI categories, reference statuses, calculation explanations, and recorded-weight trends. |
 | `nutrition_studio/storage/workbook.py` | Excel schemas, validated reading, historical log decoding, log serialization, profile updates, custom-cell preservation, and atomic saves with conflict checks. |
 | `nutrition_studio/storage/sqlite.py` | Primary SQLite schema, validated migration, indexed journal records, selected-day transactions, definition/rename transactions, revision checks, and consistent backups. |
@@ -190,3 +192,32 @@ fixtures explicitly select the XLSX adapter; no test uses the workspace database
 app save paths and storage loads using identical source bytes and temporary copies.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for maintenance conventions shared with Arboleaf Generator.
+
+## Birth date and age
+
+Profile payloads can contain an ISO `birthday`; the existing SQLite schema and
+legacy `age` field remain compatible. New Profiles forms edit Birth date and show
+calculated Age, while existing age-only profiles remain usable until a real
+birthday is provided. Do not infer birthdays from an age. New profiles require
+a birthday; existing known birthdays cannot be cleared. Main Age/Gender fields
+are labels. Current/future ages follow the selected date; existing historical
+profile snapshots retain their recorded demographics. No birthday metadata is
+required in historical log rows. Journal captures merge preset metadata so daily
+measurement changes retain birthdays. Profile reads and editor rows derive
+current ages without mutating database files merely to display them. Open editors
+refresh age displays at a day change, checked once a minute; window destruction
+cancels that timer. Feb 29 birthdays advance on March 1 in non-leap years.
+
+Excel import recognizes Birthday, Birthdate, Date of Birth, and DOB columns,
+including native Excel date cells. Excel exports append Birth date and refresh the
+preset Age, retaining original archives and frozen journal ages. Profile table
+widths use measured headings, fixed-format examples, choice maxima, and current
+record values; remaining width is shared by Name, Activity Level, and Goal.
+
+The Profiles date field is labeled **Birth date (YYYY-MM-DD)** with a **Select…**
+button. Its calendar has Month and Year controls, limits dates to today or
+earlier, and commits only on **Use date**. An unknown date starts unselected;
+opening/cancelling/navigation do not write a guessed date or alter profile data.
+Stored `birthday` payloads and public helper names retain backward compatibility;
+old Birthday/Birthdate/DOB Excel headings remain accepted. Exported date headings
+use Birth date even when the workbook archive originally used Birthday.

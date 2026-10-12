@@ -3,6 +3,7 @@ from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 import hashlib
+import datetime
 import sqlite3
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,7 @@ from nutrition_studio.storage.sqlite import (migrate_workbook, read_database, sa
     save_editor_records, editor_table, backup_database, ensure_database)
 from nutrition_studio.storage.excel_exchange import export_excel
 from nutrition_studio.storage.workbook import read_workbook, decode_log_rows
+from nutrition_studio.domain.profiles import profile_age
 import tests.test_nutrition_app as regression
 
 
@@ -36,6 +38,59 @@ class SQLiteTests(unittest.TestCase):
         self.case.start_patch("nutrition_studio.app.DATABASE_PATH", self.path)
         self.assertTrue(self.case.app.load_database())
         return self.case.app
+
+    def test_birthday_survives_editor_journal_save_and_excel_exchange(self):
+        rows = editor_table(self.path, "Profiles")[1:]
+        rows[0][-1] = "1990-01-02"
+        before = read_database(self.path)
+        save_editor_records(self.path, "Profiles", rows, {}, before.revision)
+        loaded = read_database(self.path)
+        self.assertEqual(loaded.profiles["Example"]["birthday"], "1990-01-02")
+        self.assertEqual(loaded.profiles["Example"]["age"], profile_age({"birthday": "1990-01-02"}))
+        self.assertEqual(loaded.journal, before.journal)
+        app = self.use_app()
+        self.assertEqual(app.prof_age.get(), profile_age(loaded.profiles["Example"]))
+        app.prof_weight.set("160")
+        self.assertTrue(app.update_profile())
+        self.assertEqual(read_database(self.path).profiles["Example"]["birthday"], "1990-01-02")
+        exported = self.path.parent / "birthday_export.xlsx"
+        export_excel(self.path, exported)
+        self.assertEqual(read_workbook(exported).profiles["Example"]["birthday"], "1990-01-02")
+        book = openpyxl.load_workbook(exported)
+        try:
+            headings = [cell.value for cell in book["Profiles"][1]]
+            self.assertIn("Birth date", headings)
+            self.assertNotIn("Birthday", headings)
+        finally:
+            book.close()
+        self.assertEqual(self.xlsx.read_bytes(), self.source)
+
+    def test_birthday_does_not_rewrite_historical_age_but_future_context_uses_its_date(self):
+        rows = editor_table(self.path, "Profiles")[1:]
+        rows[0][-1] = "1990-01-02"
+        save_editor_records(self.path, "Profiles", rows, {}, database_revision(self.path))
+        app = self.use_app()
+        past = "01Jan2020"
+        app.daily_profiles[(past, "Example")] = {**app.profiles_db["Example"], "age": "27"}
+        app.switch_context(past, "Example")
+        self.assertEqual(app.prof_age.get(), "27")
+        future = datetime.date.today().replace(year=datetime.date.today().year + 2, month=1, day=2)
+        app.switch_context(future.strftime("%d%b%Y"), "Example")
+        self.assertEqual(app.prof_age.get(), str(future.year - 1990))
+
+    def test_excel_date_cell_birthdays_migrate_without_altering_historical_snapshots(self):
+        book = openpyxl.load_workbook(self.xlsx)
+        sheet = book["Profiles"]
+        sheet.cell(1, 10, "Birthday")
+        sheet.cell(2, 10, datetime.datetime(1990, 1, 2))
+        book.save(self.xlsx)
+        book.close()
+        destination = self.xlsx.with_name("birthdays.sqlite")
+        migrate_workbook(self.xlsx, destination)
+        source = read_workbook(self.xlsx)
+        loaded = read_database(destination)
+        self.assertEqual(loaded.profiles, source.profiles)
+        self.assertEqual(loaded.journal, decode_log_rows(source.log_rows, source.foods))
 
     def test_migration_preserves_all_parsed_data_archive_and_original(self):
         loaded = read_database(self.path)

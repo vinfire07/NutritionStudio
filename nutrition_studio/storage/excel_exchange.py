@@ -8,7 +8,8 @@ from openpyxl.formula.translate import Translator
 
 from nutrition_studio.storage.sqlite import read_database, _open, _meta, _token, FOOD_HEADERS, PROFILE_HEADERS, PROFILE_KEYS
 from nutrition_studio.domain.metrics import NUTRIENTS, MACROS
-from nutrition_studio.storage.workbook import (PROFILE_FIELDS, normalize_header, write_logs_sheet,
+from nutrition_studio.domain.profiles import profile_age
+from nutrition_studio.storage.workbook import (PROFILE_FIELDS, BIRTHDAY_FIELD, normalize_header, write_logs_sheet,
                                 serialize_log_records, atomic_save_workbook)
 
 FOOD_ALIASES = [
@@ -28,6 +29,8 @@ def _write_definitions(workbook, sheet, headings, aliases, records, origins):
             if normalize_header(cell.value) in accepted and index not in columns:
                 columns[index] = column
     for index, heading in enumerate(headings):
+        if heading == "Birth date" and index in columns:
+            ws.cell(header_row, columns[index]).value = heading
         if index not in columns:
             column = 1 if ws.max_column == 1 and ws.cell(header_row, 1).value is None else ws.max_column + 1
             ws.cell(header_row, column).value = heading
@@ -78,9 +81,9 @@ def export_excel(database, destination):
                  for name, food in data.foods.items()]
         _write_definitions(workbook, "FoodItems", FOOD_HEADERS, FOOD_ALIASES, foods, food_origins)
         # Include the legacy Adjustment column when present in the archive.
-        headers = [*PROFILE_HEADERS, "Adjustment"]
-        aliases = [*(field[2] for field in PROFILE_FIELDS), ("adjustment",)]
-        profiles = [[name, *(profile.get(key, "") for key in PROFILE_KEYS), profile.get("adjustment", "0")]
+        headers = [*PROFILE_HEADERS, "Adjustment", "Birth date"]
+        aliases = [*(field[2] for field in PROFILE_FIELDS), ("adjustment",), BIRTHDAY_FIELD[2]]
+        profiles = [[name, *(profile_age(profile) if key == "age" else profile.get(key, "") for key in PROFILE_KEYS), profile.get("adjustment", "0"), profile.get("birthday", "")]
                     for name, profile in data.profiles.items()]
         _write_definitions(workbook, "Profiles", headers, aliases, profiles, profile_origins)
         if "Logs" in workbook.sheetnames:

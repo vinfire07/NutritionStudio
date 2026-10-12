@@ -1,7 +1,9 @@
 """Render a phone-friendly JPG nutrition snapshot."""
 import math
 import os
+import re
 import tempfile
+from decimal import Decimal, localcontext
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -9,6 +11,36 @@ from PIL import Image, ImageDraw, ImageFont
 SCREENSHOT_WIDTH = 1440
 # Extra breathing room for phone viewers that overlay controls at image edges.
 SNAPSHOT_VERTICAL_PADDING = 240
+
+
+def daily_food_totals(meals):
+    """Sum captured meal amounts by food and unit without changing the journal."""
+    grouped = {}
+    for items in meals.values():
+        for item in items:
+            match = re.fullmatch(r"\s*(.+?)\s*(g|ml)\s*", item["amount"], re.IGNORECASE)
+            if match is None:
+                raise ValueError(f"Unsupported food amount: {item['amount']}")
+            amount = Decimal(match[1])
+            if not amount.is_finite() or amount <= 0:
+                raise ValueError("Food amounts must be finite and positive")
+            key = (item["food"], match[2].lower())
+            grouped.setdefault(key, []).append(amount)
+
+    totals = []
+    for (food, unit), amounts in sorted(grouped.items(),
+                                      key=lambda pair: (pair[0][0].casefold(), pair[0])):
+        # Retain entered decimal precision, even for very different magnitudes.
+        smallest_exponent = min(0, *(amount.as_tuple().exponent for amount in amounts))
+        integer_digits = max(len(amount.as_tuple().digits) + amount.as_tuple().exponent
+                             for amount in amounts)
+        with localcontext() as context:
+            context.prec = max(28, integer_digits - smallest_exponent + len(str(len(amounts))) + 2)
+            total = format(sum(amounts, Decimal(0)), "f")
+        if "." in total:
+            total = total.rstrip("0").rstrip(".")
+        totals.append({"food": food, "amount": f"{total}{unit}"})
+    return totals
 
 
 def screenshot_font(size, bold=False):
@@ -119,6 +151,19 @@ def screenshot_layout(data, width=SCREENSHOT_WIDTH):
         for item in items:
             columns((item["food"], item["amount"]), food_edges, right=(1,))
         rule()
+
+    text("DAILY FOOD TOTALS", 48, True)
+    total_amount_width = max(quantity_width,
+                             math.ceil(font(36, True).getlength("Total Amount")) + round(24 * scale))
+    total_edges = ((margin, width - margin - total_amount_width - gutter),
+                   (width - margin - total_amount_width, width - margin))
+    columns(("Food Item", "Total Amount"), total_edges, 36, True, right=(1,))
+    totals = daily_food_totals(data["meals"])
+    if not totals:
+        text("No foods logged", 40, color=muted)
+    for item in totals:
+        columns((item["food"], item["amount"]), total_edges, right=(1,))
+    rule()
 
     text("NUTRITION REFERENCES", 48, True)
     for label, value in data["energy"]:

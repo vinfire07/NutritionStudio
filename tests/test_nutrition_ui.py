@@ -95,6 +95,83 @@ class NativeLayoutTests(unittest.TestCase):
         for item in reversed(cls.patches): item.stop()
         cls.temp.cleanup()
 
+    def test_main_age_and_gender_are_labels_and_profile_table_sizes_follow_values(self):
+        if not self.app._profile_expanded:
+            self.app.toggle_profile_details()
+        self.app.update()
+        self.assertIsInstance(self.app.age_label, nutrition.ttk.Label)
+        self.assertIsInstance(self.app.gender_label, nutrition.ttk.Label)
+        self.assertNotIn(self.app.age_label, [widget for widget, state in self.app.profile_input_widgets])
+        self.assertNotIn(self.app.gender_label, [widget for widget, state in self.app.profile_input_widgets])
+        editor = nutrition.DatabaseEditorWindow(self.app, "Profiles", self.path)
+        try:
+            editor.geometry("1450x800")
+            editor.update()
+            self.assertIn("Birth date", editor.entries)
+            self.assertIsInstance(editor._form_errors["Age"][0], nutrition.ttk.Label)
+            for col in editor.headers:
+                self.assertEqual(str(editor.tree.heading(col, "anchor")), "w")
+            self.assertGreater(editor.tree.column("Name", "width"), editor.tree.column("Gender", "width"))
+            self.assertGreater(editor.tree.column("Activity Level", "width"), editor.tree.column("Age", "width"))
+            width = sum(editor.tree.column(col, "width") for col in editor.headers)
+            self.assertGreaterEqual(width, editor.tree.winfo_width() - 10)
+            item = editor.tree.get_children()[0]
+            editor.tree.selection_set(item)
+            editor.on_select(None)
+            editor.entries["Birth date"].set("1990-01-02")
+            self.assertEqual(editor.entries["Age"].get(), str(datetime.date.today().year - 1990))
+        finally:
+            editor.destroy()
+
+    def test_birth_date_calendar_navigation_confirmation_and_cancel(self):
+        editor = nutrition.DatabaseEditorWindow(self.app, "Profiles", self.path)
+        try:
+            item = editor.tree.get_children()[0]
+            editor.tree.selection_set(item)
+            editor.on_select(None)
+            old_age = editor.entries["Age"].get()
+            editor.birth_date_button.invoke()
+            editor.update()
+            picker = editor._birth_date_picker
+            self.assertEqual(editor.entries["Birth date"].get(), "")
+            self.assertIsNone(picker.calendar.selection_get())
+            self.assertEqual(str(picker.use_button.cget("state")), "disabled")
+            self.assertEqual(picker.calendar.cget("maxdate"), datetime.date.today())
+            picker.year.set("1990")
+            picker.month.set("October")
+            picker.browse()
+            self.assertEqual(picker.calendar.get_displayed_month(), (10, 1990))
+            picker.calendar.selection_set(datetime.date(1990, 10, 13))
+            picker.update_selection()
+            # Leaving the year control must not discard a chosen day.
+            picker.browse()
+            self.assertEqual(picker.calendar.selection_get(), datetime.date(1990, 10, 13))
+            self.assertEqual(editor.entries["Birth date"].get(), "")
+            self.assertEqual(editor.entries["Age"].get(), old_age)
+            picker.use_button.invoke()
+            editor.update()
+            self.assertFalse(picker.winfo_exists())
+            self.assertEqual(editor.grab_current(), editor)
+            self.assertEqual(editor.entries["Birth date"].get(), "1990-10-13")
+            from nutrition_studio.domain.profiles import profile_age
+            self.assertEqual(editor.entries["Age"].get(), profile_age({"birthday": "1990-10-13"}))
+            editor.birth_date_button.invoke()
+            editor.update()
+            picker = editor._birth_date_picker
+            self.assertEqual(picker.calendar.selection_get(), datetime.date(1990, 10, 13))
+            picker.month_control.focus_force()
+            picker.month_control.event_generate("<Return>")
+            editor.update()
+            self.assertTrue(picker.winfo_exists())
+            self.assertEqual(editor.entries["Birth date"].get(), "1990-10-13")
+            picker.calendar.selection_set(datetime.date(1980, 1, 2))
+            picker.destroy()
+            editor.update()
+            self.assertEqual(editor.entries["Birth date"].get(), "1990-10-13")
+            self.assertEqual(editor.grab_current(), editor)
+        finally:
+            editor.destroy()
+
     def setUp(self):
         self.callback_errors.clear()
         self.app.set_ui_zoom(100, save=False)
@@ -866,7 +943,7 @@ class NativeLayoutTests(unittest.TestCase):
     def test_background_snapshot_failure_restores_historical_locks(self):
         yesterday = (datetime.date.today() - datetime.timedelta(days=1)).strftime("%d%b%Y")
         self.app.switch_context(yesterday, "UI Test")
-        age = self.app._profile_error_fields["Age"][0]
+        age = self.app._profile_error_fields["Height (cm)"][0]
         self.assertEqual(str(age.cget("state")), "disabled")
         with patch("nutrition_studio.app.save_jpg_snapshot", side_effect=OSError("disk unavailable")):
             self.app.jpg_screenshot_button.invoke()
@@ -1068,9 +1145,20 @@ class NativeSQLiteTests(unittest.TestCase):
         editor = next(editor for editor in self.app._database_editors if editor.winfo_exists())
         try:
             item = editor.tree.get_children()[0]; editor.tree.selection_set(item); editor.on_select(None)
+            editor.birth_date_button.invoke()
+            editor.update()
+            picker = editor._birth_date_picker
+            picker.calendar.selection_set(datetime.date(1990, 1, 2))
+            picker.update_selection()
+            picker.use_button.invoke()
+            editor.entries["Gender"].set("Female")
             editor.entries["Name"].set("Renamed client")
             editor.save_and_close(); self.app.update()
             self.assertEqual(self.app.prof_name.get(), "Renamed client")
+            self.assertEqual(self.app.prof_age.get(), str(datetime.date.today().year - 1990))
+            self.assertEqual(self.app.prof_gender.get(), "Female")
+            from nutrition_studio.storage.sqlite import read_database
+            self.assertEqual(read_database(self.sqlite_path).profiles["Renamed client"]["birthday"], "1990-01-02")
             self.assertEqual(self.app.row_data["Breakfast"][0]["amount"].get(), "300")
         finally:
             if editor.winfo_exists(): editor.destroy()

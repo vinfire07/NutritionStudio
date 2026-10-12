@@ -64,5 +64,21 @@ its own reset fixture so earlier edits cannot affect later expectations.
 
 Keep `nutrition_studio/guide.py` accurate whenever user-facing behavior changes. Review it
 for internal refactors, without adding implementation details to the user workflow.
-Update `ARCHITECTURE.md` when module ownership changes. Use
+Update `docs/ARCHITECTURE.md` when module ownership changes. Use
 `tools/benchmark_nutrition_performance.py` when modifying repeated work or large-data paths.
+
+## Shared standards maintenance
+
+Read this repository's [AGENTS.md](AGENTS.md),
+[PROJECT_STANDARDS.md](PROJECT_STANDARDS.md), and
+[PROJECT_INSTRUCTIONS.md](PROJECT_INSTRUCTIONS.md) before maintenance.
+The shared files are included in each project for GitHub checkouts; project
+instructions preserve application-specific contracts.
+
+Before editing shared policies, run `python3 -B tools/sync_project_standards.py --check`
+and reconcile divergent copies. Add reusable standards to `PROJECT_STANDARDS.md`,
+update its version/date, run `python3 -B tools/sync_project_standards.py`, then
+repeat `--check`. All available sibling project copies are synchronized; local
+project instructions remain distinct. Missing checkouts are not created, and
+no files are committed or pushed automatically. These maintenance files/tools
+are independent of application runtime and its user guide.

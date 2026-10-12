@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import openpyxl
 from nutrition_studio.domain.calculations import MACROS, MEALS, nonnegative_number
 from nutrition_studio.domain.metrics import NUTRIENTS
+from nutrition_studio.domain.profiles import normalize_birthday, profile_age
 import tempfile
 
 LOG_HEADERS = [
@@ -76,6 +77,9 @@ PROFILE_FIELDS = (
     ("Body Fat (%)", "BodyFat", ("bodyfat", "bf")),
     ("Est. Unlogged Calories (kcal)", "UnloggedCalories", ("unloggedcalories", "unlogged")),
 )
+
+
+BIRTHDAY_FIELD = ("Birth date", "Birth date", ("birthday", "birthdate", "dateofbirth", "dob"))
 
 
 def normalize_header(header):
@@ -210,6 +214,11 @@ def parse_profile_rows(all_rows):
                 "unlogged": get_val(["unloggedcalories", "unlogged calories", "unlogged"], 10000) or "0",
                 "bodyfat": get_val(["bodyfat", "body fat", "bf"], 8) or ""
             }
+            birthday = next((value for header, value in row_dict.items()
+                             if normalize_header(header) in BIRTHDAY_FIELD[2]), None)
+            if birthday not in (None, ""):
+                profiles[name]["birthday"] = normalize_birthday(birthday)
+                profiles[name]["age"] = profile_age(profiles[name])
     return profiles
 
 

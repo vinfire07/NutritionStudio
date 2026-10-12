@@ -12,8 +12,10 @@ import ttkbootstrap as ttk
 from nutrition_studio.ui.appearance import UI_SPACE_MD, UI_SPACE_SM, UI_SPACE_XS, developer_credit_label, nutrition_palette
 from nutrition_studio.domain.calculations import ACTIVITY_MULTIPLIERS, nonnegative_number
 from nutrition_studio.domain.metrics import NUTRIENTS
+from nutrition_studio.domain.profiles import normalize_birthday, profile_age
 from nutrition_studio.ui.widgets import dialog_size
-from nutrition_studio.storage.workbook import PROFILE_FIELDS, normalize_header, atomic_save_workbook, workbook_revision
+from nutrition_studio.ui.birth_date import BirthDatePicker
+from nutrition_studio.storage.workbook import PROFILE_FIELDS, BIRTHDAY_FIELD, normalize_header, atomic_save_workbook, workbook_revision
 from nutrition_studio.storage.repository import is_sqlite
 from nutrition_studio.storage.sqlite import editor_table, database_revision, save_editor_records
 
@@ -30,6 +32,8 @@ class DatabaseEditorWindow(tb.Toplevel):
         self.sheet_name = sheet_name
         self.xlsx_path = xlsx_path
         self._is_sqlite = is_sqlite(xlsx_path)
+        if sheet_name == "Profiles":
+            self.PROFILE_FIELDS = (*PROFILE_FIELDS, BIRTHDAY_FIELD)
         self.renames = {}
         self._search_refresh_job = None
         self.bind("<Destroy>", self._cancel_search_refresh, add="+")
@@ -262,6 +266,13 @@ class DatabaseEditorWindow(tb.Toplevel):
                 for display in self.headers
                 for idx in [self._profile_column_index.get(display, len(record))]
             ])
+            if "Birth date" in self.headers:
+                column = self._profile_column_index.get("Birth date")
+                birthday = record[column] if column is not None and column < len(record) else None
+                if birthday not in (None, ""):
+                    birthday = normalize_birthday(birthday)
+                    self.rows[-1][self.headers.index("Birth date")] = birthday
+                    self.rows[-1][self.headers.index("Age")] = profile_age({"birthday": birthday})
 
     @staticmethod
     def _profile_cell_matches(old, new):
@@ -434,7 +445,7 @@ class DatabaseEditorWindow(tb.Toplevel):
                 else:
                     align = "w"
                 
-            self.tree.heading(col, text=col)
+            self.tree.heading(col, text=col, anchor="w" if self.sheet_name == "Profiles" else "center")
             self.tree.column(col, width=min(320, col_widths[col]), minwidth=70,
                              stretch="name" in col_lower or "food" in col_lower, anchor=align)
 
@@ -447,6 +458,38 @@ class DatabaseEditorWindow(tb.Toplevel):
                 self._tree_rows[item] = (tuple(formatted_values), tags)
                 
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
+        if self.sheet_name == "Profiles":
+            order = ["Name", "Gender", "Birth date", "Age"]
+            self.tree.configure(displaycolumns=[col for col in order if col in self.headers] +
+                                [col for col in self.headers if col not in order])
+            self.tree.bind("<Configure>", self._resize_profile_columns, add="+")
+            self._resize_profile_columns()
+
+    def _resize_profile_columns(self, event=None):
+        """Measure maximum values, keeping numeric columns compact at any zoom."""
+        face = tkfont.Font(font=self.parent._popup_font())
+        heading = tkfont.Font(font=self.parent._popup_font(10, "bold"))
+        scale = self.parent._zoom_percent / 100
+        examples = {"Name": ["A reasonably long client name"], "Gender": ["Female"],
+                    "Birth date": ["2000-12-31"], "Age": ["120"],
+                    "Height (cm)": ["999.9"], "Weight (lbs)": ["999.9"],
+                    "Body Fat (%)": ["99.9"], "Est. Unlogged Calories (kcal)": ["9999.9"],
+                    "Activity Level": list(ACTIVITY_MULTIPLIERS),
+                    "Goal": ["Lose Weight", "Maintain Weight", "Gain Weight"]}
+        widths = {}
+        for index, col in enumerate(self.headers):
+            caption = "Unlogged (kcal)" if "unlogged" in col.lower() else col
+            values = examples.get(col, []) + [str(row[index] or "") for row in self.all_records if index < len(row)]
+            widths[col] = min(round(340 * scale), max(heading.measure(caption),
+                              max((face.measure(value) for value in values), default=0)) + round(24 * scale))
+            self.tree.heading(col, text=caption, anchor="w")
+        available = (event.width if event is not None else self.tree.winfo_width()) - round(4 * scale)
+        flexible = [col for col in ("Name", "Activity Level", "Goal") if col in widths]
+        extra = max(0, available - sum(widths.values()))
+        weight = sum(widths[col] for col in flexible)
+        for col, preferred in widths.items():
+            width = preferred + round(extra * preferred / weight) if col in flexible and weight else preferred
+            self.tree.column(col, width=width, minwidth=preferred, stretch=False, anchor="w")
 
     def apply_contrast_theme(self):
         """Recolor *both* foreground and background of database rows."""
@@ -461,6 +504,8 @@ class DatabaseEditorWindow(tb.Toplevel):
                                 foreground=palette["text"])
         self.tree.tag_configure("oddrow", background=palette["tree_odd"],
                                 foreground=palette["text"])
+        if self.sheet_name == "Profiles":
+            self._resize_profile_columns()
 
     def build_filters(self, container):
         search = ttk.Frame(container)
@@ -499,18 +544,27 @@ class DatabaseEditorWindow(tb.Toplevel):
         self._form_caption = tk.StringVar(value="New record")
         ttk.Label(self.form_grid, textvariable=self._form_caption, style="Nutrition.Heading.TLabel",
                   font=self.parent._popup_font(10, "bold")).pack(anchor="w", pady=(0, 8))
+        if self.sheet_name == "Profiles":
+            ttk.Label(self.form_grid,
+                      text="Birth date: choose Select… or type YYYY-MM-DD (for example, 1990-10-13). Age is calculated automatically.",
+                      style="Nutrition.Muted.TLabel", font=self.parent._popup_font(10),
+                      wraplength=1000).pack(anchor="w", pady=(0, 8))
         # Food inputs share one row; profiles retain their grouped layout.
-        split = len(self.headers) if self.sheet_name == "FoodItems" else 5
+        form_headers = list(self.headers)
+        if self.sheet_name == "Profiles" and "Birth date" in form_headers:
+            form_headers.remove("Birth date")
+            form_headers.insert(form_headers.index("Age"), "Birth date")
+        split = len(self.headers) if self.sheet_name == "FoodItems" else 4
         widths = {"Food Item": 360, "Quantity": 95, "Calories": 85,
                   "Protein": 85, "Carbs": 85, "Fat": 85, "Fiber": 85,
                   "Has Default": 90, "Hidden": 70, "Name": 225,
-                  "Gender": 110, "Age": 65, "Height (cm)": 90,
+                  "Gender": 110, "Birth date": 250, "Age": 65, "Height (cm)": 90,
                   "Weight (lbs)": 90, "Activity Level": 310, "Goal": 180,
                   "Body Fat (%)": 100, "Est. Unlogged Calories (kcal)": 210}
         scale = self.parent._zoom_percent / 100
         caption_font = tkfont.Font(font=self.parent._popup_font(10))
         input_font = tkfont.Font(font=self.parent._popup_font())
-        for index, col in enumerate(self.headers):
+        for index, col in enumerate(form_headers):
             if index in (0, split):
                 group = ttk.Frame(self.form_grid)
                 group.pack(fill="x")
@@ -520,7 +574,8 @@ class DatabaseEditorWindow(tb.Toplevel):
             field._nutrition_preferred_width = width
             field._nutrition_width_spacer = ttk.Frame(field, width=width, height=1)
             field._nutrition_width_spacer.pack(side="bottom")
-            field._nutrition_caption = ttk.Label(field, text=col, style="Nutrition.Muted.TLabel",
+            caption = "Birth date (YYYY-MM-DD)" if col == "Birth date" else col
+            field._nutrition_caption = ttk.Label(field, text=caption, style="Nutrition.Muted.TLabel",
                                                  font=self.parent._popup_font(10), wraplength=width)
             field._nutrition_caption.pack(anchor="w", pady=(0, 4))
             variable = tk.StringVar(value="")
@@ -530,7 +585,20 @@ class DatabaseEditorWindow(tb.Toplevel):
             options = (["Male", "Female"] if "gender" in lower else
                        ["Lose Weight", "Maintain Weight", "Gain Weight"] if lower == "goal" else
                        list(ACTIVITY_MULTIPLIERS) if "activity" in lower else None)
-            if flag_input:
+            if col == "Birth date":
+                holder = ttk.Frame(field)
+                holder.pack(fill="x")
+                self.birth_date_button = ttk.Button(holder, text="Select…", command=self.open_birth_date_calendar,
+                                                     style="Nutrition.Action.TButton")
+                self.birth_date_button.pack(side="right", padx=(round(6 * scale), 0))
+                control = ttk.Entry(holder, textvariable=variable, width=1,
+                                    font=self.parent._popup_font())
+                control._nutrition_base_style = "TEntry"
+            elif col == "Age" and "Birth date" in self.headers:
+                control = ttk.Label(field, textvariable=variable, style="Nutrition.Muted.TLabel",
+                                    font=self.parent._popup_font())
+                control._nutrition_base_style = "Nutrition.Muted.TLabel"
+            elif flag_input:
                 control = ttk.Checkbutton(field, variable=variable, onvalue="Y", offvalue="",
                                           bootstyle="primary")
                 control._nutrition_base_style = control.cget("style")
@@ -559,16 +627,30 @@ class DatabaseEditorWindow(tb.Toplevel):
             elif flag_input:
                 minimum = max(caption_font.measure(col) + 4, control.winfo_reqwidth())
             else:
-                sample = "1000ml" if col == "Quantity" else "0000.0"
+                sample = "YYYY-MM-DD" if col == "Birth date" else "1000ml" if col == "Quantity" else "0000.0"
                 minimum = max(caption_font.measure(col) + 4, input_font.measure(sample) + 20)
+                if col == "Birth date":
+                    minimum += self.birth_date_button.winfo_reqwidth() + round(6 * scale)
             field._nutrition_min_width = minimum
             self._form_fields.append(field)
             self._form_groups[-1][1].append(field)
         self.form_grid.bind("<Configure>", self._layout_form_fields)
+        if self.sheet_name == "Profiles" and "Birth date" in self.entries:
+            self.entries["Birth date"].trace_add("write", self._refresh_form_age)
         if self.sheet_name == "FoodItems":
             minimum_width = sum(field._nutrition_min_width for field in self._form_fields)
             minimum_width += round(UI_SPACE_SM * scale) * (len(self._form_fields) - 1) + 48
             self.minsize(min(minimum_width, self.winfo_screenwidth() - 60), self.minsize()[1])
+
+    def open_birth_date_calendar(self):
+        picker = getattr(self, "_birth_date_picker", None)
+        if picker is not None and picker.winfo_exists():
+            picker.lift()
+            return
+        try:
+            self._birth_date_picker = BirthDatePicker(self, self.entries["Birth date"])
+        except ImportError:
+            messagebox.showerror("Calendar Unavailable", "Install requirements.txt to use the calendar. You can also type Birth date as YYYY-MM-DD.", parent=self)
 
     def _layout_form_fields(self, _event=None):
         available = self.form_grid.winfo_width()
@@ -759,6 +841,8 @@ class DatabaseEditorWindow(tb.Toplevel):
         if removed:
             self.tree.delete(*removed)
         self._tree_rows = new_cache
+        if self.sheet_name == "Profiles" and hasattr(self, "_resize_profile_columns"):
+            self._resize_profile_columns()
 
     def warn(self, col_name, requirement):
         field = getattr(self, "_form_errors", {}).get(col_name)
@@ -772,11 +856,50 @@ class DatabaseEditorWindow(tb.Toplevel):
             messagebox.showwarning("Validation Error", f"'{col_name}' must be {requirement}.")
         return None
 
+    def _refresh_form_age(self, *_):
+        birthday = self.entries["Birth date"].get().strip()
+        if birthday:
+            try:
+                self.entries["Age"].set(profile_age({"birthday": normalize_birthday(birthday)}))
+            except ValueError:
+                self.entries["Age"].set("")
+        else:
+            selected = getattr(self, "_selected_record", None)
+            age = selected[self.headers.index("Age")] if selected and not selected[self.headers.index("Birth date")] else ""
+            self.entries["Age"].set(age)
+
+    def refresh_profile_ages(self):
+        """Refresh an open Profiles window when the calendar day changes."""
+        if self.sheet_name != "Profiles" or "Birth date" not in self.headers:
+            return
+        age_index, birthday_index = self.headers.index("Age"), self.headers.index("Birth date")
+        for row in self.all_records:
+            if row[birthday_index]:
+                row[age_index] = profile_age({"birthday": row[birthday_index]})
+        selected = getattr(self, "_selected_record", None)
+        if selected and selected[birthday_index]:
+            selected[age_index] = profile_age({"birthday": selected[birthday_index]})
+        self._refresh_form_age()
+        self.refresh_tree()
+
     def validate_and_format_record(self):
         for control, text, label in getattr(self, "_form_errors", {}).values():
             text.set("")
             label.pack_forget()
             control.configure(style=control._nutrition_base_style)
+        if self.sheet_name == "Profiles" and "Birth date" in self.headers:
+            birthday = self.entries["Birth date"].get().strip()
+            if birthday:
+                try:
+                    birthday = normalize_birthday(birthday)
+                except ValueError:
+                    return self.warn("Birth date", "a valid YYYY-MM-DD date that is not in the future")
+                self.entries["Birth date"].set(birthday)
+                self.entries["Age"].set(profile_age({"birthday": birthday}))
+            else:
+                selected = getattr(self, "_selected_record", None)
+                if not selected or selected[self.headers.index("Birth date")]:
+                    return self.warn("Birth date", "a valid date in YYYY-MM-DD format")
         values = []
         for col in self.headers:
             val = self.entries[col].get().strip().lstrip("'")
@@ -786,12 +909,12 @@ class DatabaseEditorWindow(tb.Toplevel):
                 return self.warn(col, "filled out")
             
             if (not val and "default" not in col_lower
-                    and not any(k in col_lower for k in ["body fat", "bodyfat", "hidden", "unlogged"])):
+                    and not any(k in col_lower for k in ["body fat", "bodyfat", "hidden", "unlogged", "birthday", "birth date"])):
                 return self.warn(col, "filled out")
 
             if self.sheet_name == "Profiles":
                 if col_lower == "age":
-                    if not val.isdigit() or int(val) < 1:
+                    if not val.isdigit() or int(val) < (0 if "Birth date" in self.headers else 1):
                         return self.warn(col, "a positive whole number")
                 elif "height" in col_lower or "weight" in col_lower:
                     try:
@@ -902,6 +1025,9 @@ class DatabaseEditorWindow(tb.Toplevel):
             return False
 
         if old_values is None:
+            if self.sheet_name == "Profiles" and "Birth date" in self.headers and not values[self.headers.index("Birth date")]:
+                self.warn("Birth date", "a valid date for a new profile")
+                return False
             self.all_records.append(values)
         else:
             if self.sheet_name in ("FoodItems", "Profiles"):

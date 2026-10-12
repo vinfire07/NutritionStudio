@@ -47,6 +47,7 @@ from nutrition_studio.domain.state import (JournalStateOwner, validate_meal_inpu
                              food_in_other_meals, consolidate_meal_entry)
 from nutrition_studio.ui.meal_row import MealRowController
 from nutrition_studio.domain.metrics import NUTRIENTS, NUTRIENT_BY_KEY
+from nutrition_studio.domain.profiles import profile_age
 from nutrition_studio.domain.calculations import (
     MACROS,
     MEALS,
@@ -286,6 +287,20 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         self.bind("<Configure>", self._layout_fixed_regions, add="+")
         # Capture a stable, mapped window size after Tk finishes initial layout.
         self._initial_ui_preferences_job = self.after(1000, self._schedule_ui_preferences_save)
+        self._profile_clock_date = datetime.date.today()
+        self._profile_clock_job = self.after(60000, self._check_profile_clock)
+
+    def _check_profile_clock(self):
+        """Refresh calendar-derived fields in open editors without changing context."""
+        if getattr(self, "_destroying", False):
+            return
+        today = datetime.date.today()
+        if today != self._profile_clock_date and not self._operation_busy():
+            for editor in list(self._database_editors):
+                if editor.winfo_exists():
+                    editor.refresh_profile_ages()
+            self._profile_clock_date = today
+        self._profile_clock_job = self.after(60000, self._check_profile_clock)
 
     def _get_ui_window_size(self):
         """Track the usable main-window size, not a short-lived minimized size."""
@@ -927,6 +942,9 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         if getattr(self, "_destroying", False):
             return
         self._destroying = True
+        if getattr(self, "_profile_clock_job", None) is not None:
+            self.after_cancel(self._profile_clock_job)
+            self._profile_clock_job = None
         operations = getattr(self, "_operations", None)
         if operations is not None:
             operations.close()
@@ -1266,6 +1284,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         except ValueError:
             is_future = False
             is_past = False
+            sel_date_obj = datetime.date.today()
 
         if hasattr(self, 'profile_input_widgets'):
             for widget, default_state in self.profile_input_widgets:
@@ -1303,8 +1322,13 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         self._current_weight_recorded = bool(dp.get("weight_recorded", False)) if not is_future else False
         self._weight_edited = False
             
-        self.prof_gender.set(dp.get("gender", "Male") or "Male")
-        self.prof_age.set(dp.get("age", ""))
+        preset = self.profiles_db.get(new_prof, {})
+        # Recorded historical demographics remain frozen; today's/future ages
+        # follow the birthday even if a saved day contains an older age.
+        identity = dp if is_past else preset or dp
+        self.prof_gender.set(identity.get("gender", "Male") or "Male")
+        age = dp.get("age", "") if is_past and (new_date, new_prof) in self.daily_profiles else profile_age(preset or dp, sel_date_obj)
+        self.prof_age.set(age)
         self.prof_height.set(dp.get("height", ""))
         self.prof_weight.set(dp.get("weight", ""))
         self.prof_activity.set(dp.get("activity", "Moderate Exercise (3-5 days/week)") or "Moderate Exercise (3-5 days/week)")
@@ -1557,7 +1581,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
                 if hasattr(self, 'bmi_label'):
                     self.bmi_label.configure(style="Nutrition.Info.TLabel")
                 self._clear_nutrition_estimates(
-                    "Adult target estimates are unavailable: enter a valid age of 18 or older. "
+                    "Adult target estimates are unavailable: set Birth date in Database Management > Profiles for an age of 18 or older. "
                     "Profiles under 18 require age-appropriate professional guidance."
                 )
                 return
@@ -1715,7 +1739,8 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             text = variable.get().strip()
             message = ""
             try:
-                if rule == "age" and text and (not re.fullmatch(r"[0-9]+", text) or int(text) < 1):
+                minimum_age = 0 if self.profiles_db.get(self.prof_name.get(), {}).get("birthday") else 1
+                if rule == "age" and text and (not re.fullmatch(r"[0-9]+", text) or int(text) < minimum_age):
                     raise ValueError("Enter a positive whole number.")
                 if rule == "positive" and text:
                     nonnegative_number(text, title, positive=True)

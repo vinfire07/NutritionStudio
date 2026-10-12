@@ -942,6 +942,21 @@ class NutritionRegressionTests(unittest.TestCase):
         self.assertEqual(data["credit"], nutrition.DEVELOPER_CREDIT)
         self.errors.assert_not_called()
 
+    def test_snapshot_food_totals_use_the_selected_days_captured_rows(self):
+        from nutrition_studio.exports.screenshot import daily_food_totals, screenshot_layout
+        self.app._is_loading = True
+        self.app.add_populated_row("Lunch", "Example food", "150")
+        self.app.add_populated_row("Dinner", "Example food", "200")
+        self.app._is_loading = False
+        self.app.update_all_totals()
+        data = self.app._jpg_screenshot_data()
+        self.assertEqual(daily_food_totals(data["meals"]),
+                         [{"food": "Example food", "amount": "450g"}])
+        labels = [op[2] for op in screenshot_layout(data)[1] if op[0] == "text"]
+        self.assertIn("450g", labels[labels.index("DAILY FOOD TOTALS"):])
+        self.assertEqual(self.app.row_data["Lunch"][0]["amount"].get(), "150")
+        self.assertEqual(self.app.row_data["Dinner"][0]["amount"].get(), "200")
+
     def test_snapshot_profile_shows_converted_weight_and_bmi_category(self):
         from nutrition_studio.exports.screenshot import screenshot_layout
         self.app.prof_weight.set("148.8")
