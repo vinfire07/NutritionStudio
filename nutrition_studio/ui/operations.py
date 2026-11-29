@@ -60,7 +60,10 @@ class BackgroundOperations:
             self.busy = False
             self._restore_controls()
             self.app._save_status_text.set(self._previous_status)
-            failed(exc)
+            try:
+                failed(exc)
+            finally:
+                self.app._refresh_date_state(force=True)
             return False
         self._succeeded, self._failed = succeeded, failed
         self._poll_job = self.app.after(25, self._poll)
@@ -82,6 +85,9 @@ class BackgroundOperations:
         else:
             self._succeeded(result)
         finally:
+            # Saved widget states may predate midnight. Apply current permissions
+            # after callbacks too, since a successful load can replace controls.
+            self.app._refresh_date_state(force=True)
             if self.closing:
                 # Retry the normal close path, including edit validation and
                 # workbook conflict checks. A failed save keeps the app open.

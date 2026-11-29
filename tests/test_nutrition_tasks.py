@@ -30,6 +30,7 @@ class EventLoop:
         self.hide_autocomplete = Mock()
         self._cancel_meal_drag = Mock()
         self.on_closing = Mock()
+        self._refresh_date_state = Mock()
     def winfo_children(self): return []
     def after(self, delay, callback):
         self.index += 1
@@ -78,6 +79,7 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(data, {"nested": ["captured"]})
         self.assertEqual(self.app._save_status_text.get(), "Saved")
         self.failure.assert_not_called()
+        self.app._refresh_date_state.assert_called_once_with(force=True)
 
     def test_duplicate_task_is_rejected_and_callbacks_run_on_polling_thread(self):
         callback_threads = []
@@ -103,6 +105,7 @@ class OperationTests(unittest.TestCase):
         with self.assertLogs("NutritionStudio", level="ERROR"):
             self.finish()
         self.failure.assert_called_once_with(error)
+        self.app._refresh_date_state.assert_called_once_with(force=True)
         self.success.assert_not_called()
         self.app.on_closing.assert_called_once()
         self.assertFalse(self.operations.closing)
@@ -115,6 +118,7 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(self.app._save_status_text.get(), "Saved")
         self.assertFalse(self.app.jobs)
         self.failure.assert_called_once()
+        self.app._refresh_date_state.assert_called_once_with(force=True)
 
 
 class FileTaskTests(ReportFixture, unittest.TestCase):

@@ -13,6 +13,7 @@ import uuid
 
 from nutrition_studio.domain.calculations import MEALS, MACROS, nonnegative_number
 from nutrition_studio.domain.profiles import normalize_birthday, profile_age
+from nutrition_studio.domain.custom_food import is_custom_food, validate_custom_food
 from nutrition_studio.storage.workbook import read_workbook, decode_log_rows, JournalData
 
 SCHEMA_VERSION = 1
@@ -132,6 +133,8 @@ def _write_day(connection, context, meals, profile):
         for position, record in enumerate((meals or {}).get(meal, [])):
             nonnegative_number(record["amount"], "logged amount", positive=True)
             snapshot = record.get("snapshot") or {}
+            if is_custom_food(snapshot):
+                validate_custom_food(record["food"], str(record["amount"]), snapshot)
             unit = snapshot.get("unit")
             if not unit:
                 definition = connection.execute("SELECT unit FROM foods WHERE name=?", (record["food"],)).fetchone()
@@ -283,7 +286,7 @@ def editor_table(path, sheet):
                 *(f"{food[key]:g}" for key in MACROS), "Y" if food.get("has_default") else "", "Y" if food.get("is_hidden") else ""]
                                for name, food in data.foods.items()]]
     if sheet == "Profiles":
-        return [[*PROFILE_HEADERS, "Birth date"], *[[name, *(profile_age(profile) if key == "age" else profile.get(key, "") for key in PROFILE_KEYS), profile.get("birthday", "")]
+        return [[*PROFILE_HEADERS, "TargetBodyFat", "Birth date"], *[[name, *(profile_age(profile) if key == "age" else profile.get(key, "") for key in PROFILE_KEYS), profile.get("target_bodyfat", ""), profile.get("birthday", "")]
                                    for name, profile in data.profiles.items()]]
     raise ValueError(f"Unsupported editor table: {sheet}")
 
@@ -293,7 +296,7 @@ def save_editor_records(path, sheet, records, renames, revision):
     from nutrition_studio.storage.workbook import parse_food_rows, parse_profile_rows
     headers = FOOD_HEADERS if sheet == "FoodItems" else PROFILE_HEADERS
     if sheet == "Profiles" and records and len(records[0]) > len(PROFILE_HEADERS):
-        headers = [*PROFILE_HEADERS, "Birth date"]
+        headers = [*PROFILE_HEADERS, *(["TargetBodyFat"] if len(records[0]) > len(PROFILE_HEADERS) + 1 else []), "Birth date"]
     if sheet not in ("FoodItems", "Profiles"):
         raise ValueError("Unsupported editor table")
     names = [str(row[0]).strip() for row in records]
@@ -315,6 +318,8 @@ def save_editor_records(path, sheet, records, renames, revision):
             else:
                 if original:
                     values = {**original[1], **values}
+                if "TargetBodyFat" in headers and not str(records[position][headers.index("TargetBodyFat")] or "").strip():
+                    values.pop("target_bodyfat", None)
                 values["adjustment"] = original[1].get("adjustment", "0") if original else "0"
                 connection.execute("INSERT INTO profiles VALUES(?,?,?,?)", (name, position, origin, encode(values)))
         # Resolve mappings from original values, so rename chains do not cascade.
@@ -325,6 +330,8 @@ def save_editor_records(path, sheet, records, renames, revision):
                 continue
             record = json.loads(payload)
             if table == "foods":
+                if is_custom_food(record.get("snapshot")):
+                    continue
                 record["food"] = replacement
                 if record.get("snapshot"):
                     record["snapshot"]["food"] = replacement

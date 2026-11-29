@@ -32,7 +32,35 @@ PROTEIN_G_PER_KG = 1.8  # Adult training reference, not a universal requirement
 
 FAT_CALORIE_SHARE = 0.30
 
-FIBER_G_PER_1000_MAINTENANCE_KCAL = 14.0
+FIBER_G_PER_1000_MAINTENANCE_KCAL = 14.0  # Legacy import; fiber now uses age/sex AI.
+
+# Dietary Reference Intakes (Health Canada): adult energy-share ranges and
+# age/sex-specific adequate intakes. See docs/NUTRITION_REFERENCES.md.
+CARB_ENERGY_RANGE = (0.45, 0.65)
+FAT_ENERGY_RANGE = (0.20, 0.35)
+
+
+def macro_energy_range(macro_key, calorie_target):
+    """Convert an energy-share band to grams using planned goal calories."""
+    if macro_key not in ("carbs", "fat"):
+        raise ValueError("an energy-share range requires carbs or fat")
+    lower, upper = CARB_ENERGY_RANGE if macro_key == "carbs" else FAT_ENERGY_RANGE
+    kcal_per_gram = 4 if macro_key == "carbs" else 9
+    return calorie_target * lower / kcal_per_gram, calorie_target * upper / kcal_per_gram
+
+
+def fiber_adequate_intake(age, gender):
+    """Daily AI; the supported age-18 boundary uses the adolescent fiber AI."""
+    if gender == "Male":
+        return 38.0 if age < 51 else 30.0
+    if gender == "Female":
+        return 26.0 if age < 19 else 25.0 if age < 51 else 21.0
+    raise ValueError("a valid sex setting is required for the fiber reference")
+
+
+def macro_range_text(macro_key, calorie_target):
+    lower, upper = macro_energy_range(macro_key, calorie_target)
+    return f"{lower:,.1f}–{upper:,.1f}"
 
 ACTIVITY_MULTIPLIERS = {
     "Sedentary (office job)": 1.2,
@@ -135,7 +163,9 @@ def compute_adult_nutrition_targets(*, weight_lbs, height_cm, age, gender,
     if carb_energy <= 0:
         raise ValueError("protein and fat references exceed available calories; review target settings")
     carbs_g = carb_energy / 4
-    fiber_g = tdee / 1000 * FIBER_G_PER_1000_MAINTENANCE_KCAL
+    fiber_g = fiber_adequate_intake(float(age), gender)
+    carb_lower, carb_upper = macro_energy_range("carbs", target_kcal)
+    fat_lower, fat_upper = macro_energy_range("fat", target_kcal)
     macros = {"cals": target_kcal, "pro": protein_g, "carbs": carbs_g,
               "fat": fat_g, "fib": fiber_g}
     if abs(protein_g * 4 + fat_g * 9 + carbs_g * 4 - target_kcal) > 0.01:
@@ -144,8 +174,10 @@ def compute_adult_nutrition_targets(*, weight_lbs, height_cm, age, gender,
         **energy, "macros": macros,
         "calorie_lower": target_kcal - (100 if goal == "Maintain Weight" else 50),
         "calorie_upper": target_kcal + (100 if goal == "Maintain Weight" else 50),
-        "fat_lower": target_kcal * 0.20 / 9,
-        "fat_upper": target_kcal * 0.35 / 9,
+        "carb_lower": carb_lower,
+        "carb_upper": carb_upper,
+        "fat_lower": fat_lower,
+        "fat_upper": fat_upper,
         "goal_offset": goal_offset,
     }
 
@@ -261,12 +293,19 @@ def calculation_breakdown_sections(*, weight_lbs, height_cm, age, gender,
              "Remaining energy after allocating protein and fat:\n"
              f"({kcal:,.1f} - ({protein:.2f} x 4) - ({fat:.2f} x 9)) / 4 "
              f"= {carbs:.1f} g/day.\n"
-             "The allocation is a reference, not a hard maximum."),
+             f"Comparison range: {targets['carb_lower']:.1f} to "
+             f"{targets['carb_upper']:.1f} g (45-65% of goal-adjusted calories).\n"
+             "The allocation remains the gram target for the progress bar. "
+             "Its percentage is logged grams / target grams, not percent of calories. "
+             "Carb and fat ranges use the planned calorie target, not BMR, "
+             "unadjusted TDEE, or current logged intake."),
             ("8. Fiber reference",
-             f"(TDEE / 1,000) x {FIBER_G_PER_1000_MAINTENANCE_KCAL:g} g "
-             f"= ({tdee:,.1f} / 1,000) x "
-             f"{FIBER_G_PER_1000_MAINTENANCE_KCAL:g} = {macros['fib']:.1f} g/day.\n"
-             "Uses estimated maintenance energy, not the goal-adjusted calorie reference."),
+             f"Age {float(profile['age']):g}, {profile['gender']}: "
+             f"adequate intake = {macros['fib']:.1f} g/day.\n"
+             "Men 19-50: 38 g; men 51+: 30 g. Women 19-50: 25 g; women 51+: 21 g. "
+             "At age 18: 38 g for males, 26 g for females.\n"
+             "This is an adequate-intake reference, not a bounded range or upper limit. "
+             "It does not decrease with a calorie deficit."),
         ])
 
     try:
@@ -357,13 +396,14 @@ def macro_reference_status(macro_key, percent, cons_val=0, *, cals_lower, cals_u
     if macro_key == "pro":
         return "✅ Reference Met" if percent >= 100 else "ℹ️ Below Reference"
     if macro_key == "carbs":
-        # Allocation target is not a clinical minimum/maximum. 10% is a
-        # visual comparison tolerance only, not a diagnostic threshold.
-        if percent < 90:
+        # The midpoint recovers the planned calorie target from its symmetric
+        # UI comparison band, preserving this helper's public call signature.
+        lower, upper = macro_energy_range("carbs", (cals_lower + cals_upper) / 2)
+        if cons_val < lower:
             return "ℹ️ Below Reference"
-        if percent > 110:
+        if cons_val > upper:
             return "ℹ️ Above Reference"
-        return "✅ Near Reference"
+        return "✅ Within Reference Range"
     if macro_key == "fat":
         # Compare total fat with the 20-35% energy-share reference band.
         if cons_val < fat_lower_limit:

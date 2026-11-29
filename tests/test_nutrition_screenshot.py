@@ -67,14 +67,28 @@ class SnapshotFoodTotalsLayoutTests(unittest.TestCase):
                 with self.subTest(width=width):
                     dimensions, operations = screenshot_layout(data, width=width)
                     labels = [operation[2] for operation in operations if operation[0] == "text"]
-                    dinner = labels.index("DINNER")
-                    totals = labels.index("DAILY FOOD TOTALS")
+                    dinner = labels.index("03 DINNER")
+                    totals = labels.index("DAILY FOOD TOTALS — ALL MEALS")
                     references = labels.index("NUTRITION REFERENCES")
                     self.assertLess(dinner, totals)
                     self.assertLess(totals, references)
                     self.assertEqual(labels[totals:references],
-                                     ["DAILY FOOD TOTALS", "Food Item", "Total Amount", "Rice", "600g"])
+                                     ["DAILY FOOD TOTALS — ALL MEALS", "Food Item", "Total Amount", "Rice", "600g"])
                     self.assertEqual(labels.count("200g"), 3)
+                    self.assertEqual([label for label in labels if label[:2] in ('01', '02', '03')],
+                                     ['01 BREAKFAST', '02 LUNCH', '03 DINNER'])
+                    self.assertFalse(any(op[0] == 'rectangle' for op in operations))
+                    text_operations = [op for op in operations if op[0] == 'text']
+                    summary_text = text_operations[totals:references]
+                    top = summary_text[0][1][1]
+                    self.assertEqual([op[2] for op in summary_text], labels[totals:references])
+                    total_amount = next(op for op in summary_text if op[2] == '600g')
+                    self.assertIn('bold', total_amount[3].getname()[1].lower())
+                    divider = next(op for op in operations if op[0] == 'rule' and op[2])
+                    dinner_text = next(op for op in operations if op[0] == 'text' and op[2] == '03 DINNER')
+                    self.assertLess(dinner_text[1][1], divider[1][1])
+                    self.assertLess(divider[1][1], top)
+                    self.assertEqual(divider[4], dinner_text[4])
                     for kind, (x, y, *rest), value, font, color in operations:
                         if kind == "text":
                             self.assertGreaterEqual(x, 0)
@@ -86,12 +100,15 @@ class SnapshotFoodTotalsLayoutTests(unittest.TestCase):
                         self.assertEqual(image.format, "JPEG")
                         self.assertEqual(image.size, dimensions)
                         image.load()
+                        # Check the decoded JPG, not only its drawing commands.
+                        background = image.getpixel((width // 2, top - round(12 * width / 1440)))
+                        self.assertTrue(all(channel >= 250 for channel in background))
         self.assertEqual(data, before)
 
     def test_empty_day_still_shows_an_explicit_totals_section(self):
         data = self.data()
         data["meals"] = {meal: [] for meal in data["meals"]}
         labels = [op[2] for op in screenshot_layout(data)[1] if op[0] == "text"]
-        start, end = labels.index("DAILY FOOD TOTALS"), labels.index("NUTRITION REFERENCES")
+        start, end = labels.index("DAILY FOOD TOTALS — ALL MEALS"), labels.index("NUTRITION REFERENCES")
         self.assertEqual(labels[start:end],
-                         ["DAILY FOOD TOTALS", "Food Item", "Total Amount", "No foods logged"])
+                         ["DAILY FOOD TOTALS — ALL MEALS", "Food Item", "Total Amount", "No foods logged"])

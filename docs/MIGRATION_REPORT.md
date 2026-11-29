@@ -40,3 +40,28 @@ rendering). See `PERFORMANCE_REPORT.md` for method, limits, and remaining timing
 After project organization, the primary database is in `data/`, the original
 workbook and spreadsheet backups are in `archives/`, and generated client
 folders are in `exports/`. These files were moved without changing their bytes.
+
+## Food-name correction — 3 November 2026
+
+The brand spelling was corrected to **Grandbisco** in 10 food definitions and
+18 saved meal entries, including their nutrient-snapshot names. Matching text
+in all three workspace XLSX files and four existing JPG snapshots was corrected
+as well. Amounts, nutrients, profile values, and the snapshots' original goal
+estimates and layouts were preserved.
+
+The workbook files in `archives/` now include this spelling correction. The
+source SHA-256 above still identifies the original migration-time workbook,
+whose unchanged bytes remain in SQLite's `workbook_archive` table. Original
+food-name aliases and rename history remain internal export provenance so that
+future Excel exports retain their original custom cells and styles while showing
+the corrected names.
+
+## Food-name corrections — 14 November 2026
+
+Six food names were corrected in the active SQLite database and 13 linked meal
+entries. The three workspace XLSX files were updated (45 matching cells total),
+along with 15 matching entries in 11 saved HTML reports. JPG snapshots were
+checked and contained none of these names. Food values, nutrient snapshots,
+profile data, and other journal content were verified unchanged. The original
+workbook archive stored in SQLite remains byte-for-byte unchanged; rename
+provenance keeps future Excel exports consistent with the corrected names.

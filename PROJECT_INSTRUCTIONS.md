@@ -9,4 +9,10 @@
 
 - Follow `CONTRIBUTING.md` for maintenance and verification conventions. Keep journal records and edit snapshots in `nutrition_studio/domain/state.py`, nutrient metadata in `nutrition_studio/domain/metrics.py`, and row widgets/callbacks in `nutrition_studio/ui/meal_row.py`. Preserve compatibility adapters when moving existing interfaces.
 
+- One-off foods/drinks belong to individual journal snapshots, never synthetic food definitions. Preserve `entry_type="custom"`, `entry_id`, entered serving totals, and manual editing through saves, copies, distribution, reports, and Excel exchange. Independent manual entries must not consolidate or follow food-definition renames merely because their names match. Keep ordinary database-food validation intact.
+
 - Preserve actual birth date metadata through profile editing, journal saves, and Excel exchange. Never invent a birthday from a legacy age. Main Age/Gender are read-only; calculate ages for their selected date without rewriting saved historical demographics.
+
+- Keep nutrition-reference calculations and statuses consistent across the main UI, HTML reports, and JPG snapshots. Carb/fat ranges use goal-adjusted calories; fiber uses age/sex adequate intake. Progress percentages compare intake with a single target and must remain distinct from range status and dietary energy shares. See `docs/NUTRITION_REFERENCES.md` for the source, boundaries, and compatibility conventions. Reference updates must not rewrite stored food nutrients or historical demographics.
+
+- Body-fat goal planning is optional and uses `domain/body_fat_goal.py`: preserve lean mass mathematically, use the planned deficit and selected log date, round days up, and label the timeline as a rough estimate. It must not change calorie/macro references. Preserve optional `target_bodyfat` in preset and recorded daily metadata and Excel exchange without filling older snapshots from newer presets. See `docs/BODY_FAT_GOAL.md`.

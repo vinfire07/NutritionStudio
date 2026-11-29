@@ -6,6 +6,7 @@ from nutrition_studio.ui.appearance import UI_FONT, UI_MEAL_ROW_PAD
 from nutrition_studio.domain.metrics import MACROS, NUTRIENT_BY_KEY
 from nutrition_studio.ui.widgets import HoverHelp, popup_geometry
 from nutrition_studio.domain.state import MealRowState
+from nutrition_studio.domain.custom_food import is_custom_food
 
 
 class MealRowBindings(dict):
@@ -205,9 +206,42 @@ class MealRowController:
         self.delete_btn.configure(state='normal')
         self.drag_btn.configure(state='normal')
 
+    def apply_date_permissions(self, can_edit):
+        """Lock/unlock existing controls without replacing a row or its draft."""
+        self._date_editable = can_edit
+        model = self.row_vars.state
+        is_blank = not model.committed and not (
+            self.row_vars['food'].get().strip() or self.row_vars['amount'].get().strip())
+        hidden = getattr(self, '_date_hidden_widgets', [])
+        if not can_edit and is_blank and not hidden:
+            self._date_hidden_widgets = [widget for widget in self.row_vars['_widgets']
+                                         if widget.winfo_manager() == 'grid']
+            for widget in self._date_hidden_widgets:
+                widget.grid_remove()
+            self.app._release_meal_row_layout(self.container, self.row_vars)
+        elif can_edit and hidden:
+            for widget in hidden:
+                widget.grid()
+            self._date_hidden_widgets = []
+            self.app._schedule_meal_row_layout(self.container, self.row_vars)
+        state = 'normal' if can_edit else 'disabled'
+        self.food_entry.configure(state=state)
+        self.amount_entry.configure(state=state)
+        for action, button in self.action_buttons.items():
+            saved_action = action in ('edit', 'distribute', 'delete', 'drag')
+            available = not saved_action or (model.committed and model.edit_before is None)
+            button.configure(state='normal' if can_edit and available else 'disabled')
 
-    def handle_add(self, *args, persist=True):
-        if self.app._operation_busy():
+    def _interaction_blocked(self):
+        # A disabled entry can retain focus and still receive custom bindings.
+        return self.app._operation_busy() or (
+            not self.app._is_loading and not getattr(self, '_date_editable', True))
+
+
+    def handle_add(self, *args, persist=True, focus_next=True):
+        # Internal navigation/export completion may finish an overnight draft;
+        # direct Enter/Save must respect the displayed historical lock.
+        if self.app._operation_busy() or (persist and self._interaction_blocked()):
             return 'break'
         if not self.app._is_loading and (not self.app._validate_meal_row(self.row_vars)):
             return 'break'
@@ -221,7 +255,7 @@ class MealRowController:
             new_widget = self.app.add_food_row(self.container, self.meal_name)
             if not self.app._is_loading:
                 self.app._refresh_food_transfer_actions()
-            if new_widget and (not self.app._is_loading):
+            if new_widget and not self.app._is_loading and focus_next:
                 new_widget.focus_set()
             if persist:
                 self.app.save_temp_data_silent()
@@ -229,7 +263,10 @@ class MealRowController:
 
 
     def handle_edit(self, *args):
-        if self.app._operation_busy():
+        if self._interaction_blocked():
+            return 'break'
+        if is_custom_food(self.row_vars.get('_snapshot')):
+            self.app.open_custom_food(self.meal_name, self.row_vars)
             return 'break'
         model = self.row_vars.state
         model.set_draft(self.row_vars["food"].get(), self.row_vars["amount"].get())
@@ -250,7 +287,7 @@ class MealRowController:
 
 
     def handle_cancel(self, *args):
-        if self.app._operation_busy():
+        if self._interaction_blocked():
             return 'break'
         before = self.row_vars.get('_edit_before')
         self.row_vars['_suspend_calc'] = True
@@ -276,7 +313,7 @@ class MealRowController:
 
 
     def refresh_autocomplete(self):
-        if self.app._operation_busy():
+        if self._interaction_blocked():
             return
         self.app._autocomplete_search_job = None
         search_term = self.food_entry.get().strip()
@@ -329,6 +366,8 @@ class MealRowController:
                 self.food_entry.icursor(tk.END)
 
     def select_autocomplete_item(self, event=None):
+        if self._interaction_blocked():
+            return 'break'
         if not self.app.autocomplete_lb.curselection():
             return
         selection = self.app._autocomplete_matches[self.app.autocomplete_lb.curselection()[0]]
@@ -336,7 +375,7 @@ class MealRowController:
 
 
     def on_key_release(self, event):
-        if self.app._operation_busy():
+        if self._interaction_blocked():
             return 'break'
         if event.keysym in ('Up', 'Down', 'Return', 'Tab', 'Escape', 'Shift_L', 'Shift_R', 'Caps_Lock', 'Control_L', 'Alt_L', 'Alt_R'):
             return
@@ -346,7 +385,7 @@ class MealRowController:
 
 
     def on_key_press(self, event):
-        if self.app._operation_busy():
+        if self._interaction_blocked():
             return 'break'
         if event.keysym == 'Escape':
             if self.app.autocomplete_win is not None or self.app._autocomplete_search_job is not None:
@@ -379,7 +418,7 @@ class MealRowController:
 
 
     def handle_autocomplete_accept(self, event):
-        if self.app._operation_busy():
+        if self._interaction_blocked():
             return 'break'
         if event.keysym == 'Tab' and getattr(event, 'state', 0) & 1:
             self.app.hide_autocomplete()

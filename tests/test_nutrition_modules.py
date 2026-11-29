@@ -26,8 +26,10 @@ class RejectUI(importlib.abc.MetaPathFinder):
             raise AssertionError('Data module attempted to import UI: ' + fullname)
 sys.meta_path.insert(0, RejectUI())
 import nutrition_studio.domain.calculations
+import nutrition_studio.domain.body_fat_goal
 import nutrition_studio.domain.metrics
 import nutrition_studio.domain.state
+import nutrition_studio.domain.custom_food
 import nutrition_studio.domain.profiles
 import nutrition_studio.settings
 import nutrition_studio.storage.workbook

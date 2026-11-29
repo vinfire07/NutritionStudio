@@ -108,6 +108,15 @@
         .section-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 770; line-height: 1.3; color: var(--heading); margin-bottom: 15px; letter-spacing: -.15px; }
         .section-title::before { content: ''; display: block; height: 21px; width: 4px; border-radius: 3px; background: #1c8cbd; flex-shrink: 0; }
         .divider { display: none; }
+        .body-fat-goal-panel { padding: 18px 32px; background: var(--surface-soft); border-bottom: 1px solid var(--border-color); }
+        .body-fat-goal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
+        .body-fat-goal-grid > div { min-width: 0; }
+        .body-fat-goal-grid dt { color: var(--text-muted); font-size: 12px; }
+        .body-fat-goal-grid dd { margin: 3px 0 0; font-size: 16px; font-weight: 700; color: var(--heading); overflow-wrap: anywhere; }
+        @media (max-width: 570px) {
+            .body-fat-goal-panel { padding: 18px 16px; }
+            .body-fat-goal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
         .metrics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .metric-card {
             border: 1px solid var(--border-color); background: var(--surface-soft);
@@ -435,6 +444,7 @@
             </div>
         </div>
 
+        {{BODY_FAT_GOAL_HTML}}
         <nav class="report-nav" aria-label="Report sections">
             <a href="#daily-overview">Daily overview</a><a href="#food-journal">Meals</a>
             <a href="#weight-trends">Weight trends</a><a href="#nutrition-references">References &amp; calculations</a>
@@ -448,7 +458,7 @@
                     <dl class="comparison-grid">
                         <div class="comparison-intake"><dt>Intake</dt><dd>{{ESTIMATED_TOTAL_CALS}} <span class="comparison-unit">kcal</span></dd></div>
                         <div><dt>Reference</dt><dd>{{CALS_LOWER}} – {{CALS_UPPER}} <span class="comparison-unit">kcal</span></dd></div>
-                        <div><dt>% Ref.</dt><dd>{{CALS_PERCENTAGE}}%</dd></div>
+                        <div><dt>% Target</dt><dd>{{CALS_PERCENTAGE}}%</dd></div>
                     </dl>
                     <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">{{CALS_BADGE_TEXT}}</span></div>
                     <div class="progress-wrap" aria-hidden="true">
@@ -462,7 +472,7 @@
                     <dl class="comparison-grid">
                         <div class="comparison-intake"><dt>Intake</dt><dd>{{TOTAL_PRO}} <span class="comparison-unit">g</span></dd></div>
                         <div><dt>Reference</dt><dd>{{PROTEIN_TARGET_G}} <span class="comparison-unit">g</span></dd></div>
-                        <div><dt>% Ref.</dt><dd>{{PRO_PERCENTAGE}}%</dd></div>
+                        <div><dt>% Target</dt><dd>{{PRO_PERCENTAGE}}%</dd></div>
                     </dl>
                     <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">{{PRO_BADGE_TEXT}}</span></div>
                     <div class="progress-wrap" aria-hidden="true">
@@ -475,46 +485,46 @@
                     <h3 class="sc-label" id="carbs-title">Carbohydrates</h3>
                     <dl class="comparison-grid">
                         <div class="comparison-intake"><dt>Intake</dt><dd>{{TOTAL_CARBS}} <span class="comparison-unit">g</span></dd></div>
-                        <div><dt>Reference</dt><dd>{{CARBS_MAX}} <span class="comparison-unit">g</span></dd></div>
-                        <div><dt>% Ref.</dt><dd>{{CARBS_PERCENTAGE}}%</dd></div>
+                        <div><dt>Reference</dt><dd>{{CARBS_RANGE}} <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>% Target</dt><dd>{{CARBS_PERCENTAGE}}%</dd></div>
                     </dl>
                     <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">{{CARBS_BADGE_TEXT}}</span></div>
                     <div class="progress-wrap" aria-hidden="true">
                         <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:{{CARBS_PROGRESS_WIDTH}}%; background:{{CARBS_PROGRESS_COLOR}};"></div></div>
-                        <div class="progress-label"><span>0 g</span><span>{{CARBS_MAX}} g reference</span></div>
+                        <div class="progress-label"><span>0 g</span><span>{{CARBS_MAX}} g target</span></div>
                     </div>
-                    <p class="sc-sub">Daily reference allocation, not a hard maximum.</p>
+                    <p class="sc-sub">Range: 45–65% of goal-adjusted calories. % Target compares logged grams with the {{CARBS_MAX}} g allocation target.</p>
                 </article>
 <article class="summary-card {{FAT_CARD_STATUS_CLASS}}" aria-labelledby="fat-title">
                     <h3 class="sc-label" id="fat-title">Fat</h3>
                     <dl class="comparison-grid">
                         <div class="comparison-intake"><dt>Intake</dt><dd>{{TOTAL_FAT}} <span class="comparison-unit">g</span></dd></div>
-                        <div><dt>Reference</dt><dd>{{FAT_MAX}} <span class="comparison-unit">g</span></dd></div>
-                        <div><dt>% Ref.</dt><dd>{{FAT_PERCENTAGE}}%</dd></div>
+                        <div><dt>Reference</dt><dd>{{FAT_RANGE}} <span class="comparison-unit">g</span></dd></div>
+                        <div><dt>% Target</dt><dd>{{FAT_PERCENTAGE}}%</dd></div>
                     </dl>
                     <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">{{FAT_BADGE_TEXT}}</span></div>
                     <div class="progress-wrap" aria-hidden="true">
                         <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:{{FAT_PROGRESS_WIDTH}}%; background:{{FAT_PROGRESS_COLOR}};"></div></div>
-                        <div class="progress-label"><span>0 g</span><span>{{FAT_MAX}} g reference</span></div>
+                        <div class="progress-label"><span>0 g</span><span>{{FAT_MAX}} g target</span></div>
                     </div>
-                    <p class="sc-sub">Daily reference allocation, not a hard maximum.</p>
+                    <p class="sc-sub">Range: 20–35% of goal-adjusted calories. % Target compares logged grams with the {{FAT_MAX}} g target (30% of planned calories).</p>
                 </article>
 <article class="summary-card {{FIBER_CARD_STATUS_CLASS}}" aria-labelledby="fiber-title">
                     <h3 class="sc-label" id="fiber-title">Fiber</h3>
                     <dl class="comparison-grid">
                         <div class="comparison-intake"><dt>Intake</dt><dd>{{TOTAL_FIBER}} <span class="comparison-unit">g</span></dd></div>
                         <div><dt>Reference</dt><dd>{{FIBER_MAX}} <span class="comparison-unit">g</span></dd></div>
-                        <div><dt>% Ref.</dt><dd>{{FIBER_PERCENTAGE}}%</dd></div>
+                        <div><dt>% Target</dt><dd>{{FIBER_PERCENTAGE}}%</dd></div>
                     </dl>
                     <div class="card-status"><span class="status-caption">Status</span><span class="sc-badge">{{FIBER_BADGE_TEXT}}</span></div>
                     <div class="progress-wrap" aria-hidden="true">
                         <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:{{FIBER_PROGRESS_WIDTH}}%; background:{{FIBER_PROGRESS_COLOR}};"></div></div>
                         <div class="progress-label"><span>0 g</span><span>{{FIBER_MAX}} g reference</span></div>
                     </div>
-                    <p class="sc-sub">Reference based on estimated maintenance energy.</p>
+                    <p class="sc-sub">Adequate intake by age/sex; this target has no defined upper limit.</p>
                 </article>
             </div>
-            <p class="status-legend">Energy includes logged food and the estimated unlogged allowance. Macro totals use logged foods only. References are estimates, not strict limits; each card includes a text status.</p>
+            <p class="status-legend">Energy includes logged food and the estimated unlogged allowance. Macro totals use logged foods only. % Target is intake divided by the target; it is not the percentage of calories from that nutrient. Ranges use the planned calorie target after the goal adjustment. References are estimates, not strict limits; each card includes a text status.</p>
         </section>
 
         <section class="section" id="food-journal" aria-labelledby="food-journal-title">

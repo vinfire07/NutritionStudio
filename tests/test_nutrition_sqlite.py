@@ -245,6 +245,94 @@ class SQLiteTests(unittest.TestCase):
             self.assertEqual(book["FoodItems"]["J2"].value, "Keep me")
         finally: book.close()
 
+    def test_excel_export_formats_all_recognized_food_ratios_as_padded_text(self):
+        book = openpyxl.load_workbook(self.xlsx)
+        sheet = book['FoodItems']
+        for column, heading in enumerate(('KCAL per Quantity', 'KCAL per Protein',
+                                           'KCAL per Carbs', 'KCAL per Fat', 'KCAL per Fiber'), start=10):
+            sheet.cell(1, column, heading)
+        sheet['J2'] = "'002.00"
+        sheet['K2'] = "'010.00"
+        sheet.append(['Wine example', '100ml', 81, 0, .8, 0, 0, '', '', .81, None, 101.25])
+        sheet.append(['Zero calorie example', '100g', 0, 1, 1, 1, 1])
+        sheet.append(['Large ratio example', '1g', 10000, 0, 0, 0, 0])
+        book.save(self.xlsx)
+        book.close()
+        source = self.xlsx.read_bytes()
+        database = self.path.with_name('ratio_format.sqlite')
+        migrate_workbook(self.xlsx, database)
+        before = database.read_bytes()
+        output = self.path.with_name('ratio_format.xlsx')
+        export_excel(database, output)
+        book = openpyxl.load_workbook(output)
+        try:
+            sheet = book['FoodItems']
+            self.assertEqual([sheet.cell(2, column).value for column in range(10, 15)],
+                             ["'002.00", "'010.00", "'006.67", "'050.00", "'200.00"])
+            self.assertEqual([sheet.cell(3, column).value for column in range(10, 15)],
+                             ["'000.81", None, "'101.25", None, None])
+            self.assertTrue(all(sheet.cell(4, column).value == "'000.00" for column in range(10, 15)))
+            self.assertEqual(sheet['J5'].value, "'10000.00")
+            for row in sheet.iter_rows(min_row=2, min_col=10, max_col=14):
+                for cell in row:
+                    if cell.value is not None:
+                        self.assertEqual(cell.data_type, 's')
+                        self.assertRegex(cell.value, r"^'\d{3,}\.\d{2}$")
+        finally:
+            book.close()
+        self.assertEqual(read_workbook(output).foods, read_database(database).foods)
+        self.assertEqual(database.read_bytes(), before)
+        self.assertEqual(self.xlsx.read_bytes(), source)
+
+    def test_excel_export_refreshes_new_and_edited_food_ratios_and_keeps_formulas(self):
+        book = openpyxl.load_workbook(self.xlsx)
+        sheet = book['FoodItems']
+        # Include a title above the headers, a serving-header alias, and extras.
+        sheet.insert_rows(1)
+        sheet['A1'] = 'Food reference list'
+        for column, heading in enumerate(('KCAL per Amount', 'KCAL per Protein',
+                                           'KCAL per Carbs', 'KCAL per Fat', 'KCAL per Fibre', 'Custom note'), start=10):
+            sheet.cell(2, column, heading)
+        sheet['J3'] = "'002.00"
+        sheet['K3'] = '=C3/D3'
+        sheet['L3'] = "'006.67"
+        sheet['O3'] = '=C3+1'
+        sheet['J3'].font = openpyxl.styles.Font(bold=True)
+        sheet['J3'].comment = openpyxl.comments.Comment('Original ratio note', 'Example')
+        book.save(self.xlsx)
+        book.close()
+        source = self.xlsx.read_bytes()
+        database = self.path.with_name('ratio_updates.sqlite')
+        migrate_workbook(self.xlsx, database)
+        renamed = ['Renamed food', '50g', 300, 20, 30, 4, 1, '', '']
+        new = ['New food', '200ml', 100, 0, 10, 0, 0, '', '']
+        save_editor_records(database, 'FoodItems', [new, renamed],
+                            {'Example food': 'Renamed food'}, database_revision(database))
+        before = database.read_bytes()
+        output = self.path.with_name('ratio_updates.xlsx')
+        export_excel(database, output)
+        book = openpyxl.load_workbook(output)
+        try:
+            sheet = book['FoodItems']
+            self.assertEqual(sheet['A1'].value, 'Food reference list')
+            self.assertEqual(sheet['A3'].value, 'New food')
+            self.assertEqual([sheet.cell(3, column).value for column in range(10, 15)],
+                             ["'000.50", None, "'010.00", None, None])
+            self.assertEqual(sheet['A4'].value, 'Renamed food')
+            self.assertEqual(sheet['J4'].value, "'006.00")
+            self.assertEqual(sheet['K4'].value, '=C4/D4')
+            self.assertEqual(sheet['L4'].value, "'010.00")
+            self.assertEqual(sheet['M4'].value, "'075.00")
+            self.assertEqual(sheet['N4'].value, "'300.00")
+            self.assertEqual(sheet['O4'].value, '=C4+1')
+            self.assertTrue(sheet['J4'].font.bold)
+            self.assertEqual(sheet['J4'].comment.text, 'Original ratio note')
+        finally:
+            book.close()
+        self.assertEqual(read_workbook(output).foods, read_database(database).foods)
+        self.assertEqual(database.read_bytes(), before)
+        self.assertEqual(self.xlsx.read_bytes(), source)
+
     def test_app_save_does_not_require_or_modify_the_original_workbook(self):
         app = self.use_app()
         self.xlsx.rename(self.xlsx.with_name("original_archive.xlsx"))

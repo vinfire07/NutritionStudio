@@ -28,7 +28,7 @@ def build_date_controls(self, calendar_class=None):
     self._date_navigation_buttons["previous"] = previous
     HoverHelp(previous, "Previous day")
     ttk.Label(self.context_date, textvariable=self._date_display, font=(UI_FONT, 11, "bold"),
-              style="Nutrition.Value.TLabel", width=12, anchor="center").pack(side="left", padx=4)
+              style="Nutrition.Value.TLabel", width=20, anchor="center").pack(side="left", padx=4)
     following = ttk.Button(self.context_date, image=self._date_navigation_icon("next"),
                            command=lambda: self.shift_log_date(1), style="Nutrition.Compact.TButton")
     following.pack(side="left", padx=3)

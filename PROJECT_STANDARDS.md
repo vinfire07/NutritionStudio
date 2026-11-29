@@ -2,7 +2,7 @@
 
 <!-- Shared project policy: synchronized copies. -->
 
-Version 4 · Updated 12 October 2026
+Version 9 · Updated 20 October 2026
 
 These are the shared maintenance standards for NutritionStudio,
 ArboleafGenerator, Billwise, and future projects. Identical copies of this file
@@ -226,6 +226,10 @@ conventions while retaining each app's identity and existing framework:
 - Chart display optimizations must preserve complete calculation inputs and
   clearly disclose reduced detail. Keep full detail available when it already
   exists. Preserve real dates, estimates, and averages correctly.
+- Distinguish measured values from estimates in graphs and comparisons. Label
+  aggregate points with their period and observation count, identify long gaps
+  without fabricating readings, and hide unused scales when their series are
+  hidden. Keep date labels readable on narrow charts and in print.
 - Retain each app's supported PDF, CSV, HTML, and image workflows. Do not add an
   export type just because another project has it.
 
@@ -328,10 +332,23 @@ height does not rewrite historical readings. Correction keeps the original CSV;
 report naming preserves existing reports.
 
 **Billwise:** preserve exact integer-centavo accounting, unknown versus zero
-minimum payments, full-balance payment semantics, recurrence provenance and
-exclusions, duplicate-statement checks, and local PDF-import workflows. Keep
-passwords in supported native credential storage; no plain-text fallback. Its
-credential-sensitive diagnostics retain useful stack locations without leaking
+minimum payments, full-balance billing with cumulative partial-payment tracking,
+1080-pixel-wide JPG monthly receipts with content-dependent height (replacing
+CSV/HTML generation at the user's request). Receipts save automatically to
+exports/Billwise_YYYY-MM_Receipt.jpg, atomically refresh the same month's file,
+and open in the default browser after successful publication; skip opening while
+closing. Copy previous month is removed at the user's request; retain existing
+copied history/provenance. Verify completeness remembers one-time billers from all
+saved earlier months, with reversible monthly expectations and no amount copying.
+Preserve recurrence provenance and exclusions, duplicate-statement checks, and
+local PDF-import workflows. Keep
+passwordless imports without credential access. At the user's explicit request,
+remembered PDF passwords use a separate portable SQLite file,
+`<bills filename>.passwords.sqlite3`, beside the primary bills database. This is
+a Billwise-specific exception to native-only credential storage: its private file
+is unencrypted and must stay out of Git, preferences, logs, and reports. Copy
+older native credentials without deleting them; preserve preferred associations
+and try every unique saved password. Its credential-sensitive diagnostics retain useful stack locations without leaking
 exception values or chains. Preserve automatic use of its local `.venv` and
 existing launch scripts when reorganizing.
 
@@ -359,7 +376,7 @@ ARBOLEAF_GUI_TESTS=1 ARBOLEAF_BROWSER_TESTS=1 python3 -B -m unittest discover -s
 
 ```sh
 python3 -B -m unittest discover -s tests -t . -p 'test_*.py' -q
-BILLWISE_GUI_TESTS=1 BILLWISE_BROWSER_TESTS=1 .venv/bin/python -B -m unittest discover -s tests -t . -p 'test_*.py' -q
+BILLWISE_GUI_TESTS=1 .venv/bin/python -B -m unittest discover -s tests -t . -p 'test_*.py' -q
 ```
 
 Use Billwise's project environment for the complete optional PDF suite.

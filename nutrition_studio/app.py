@@ -46,13 +46,18 @@ from nutrition_studio.storage.sqlite import save_database_data, backup_database
 from nutrition_studio.domain.state import (JournalStateOwner, validate_meal_input, distribute_meal_entry,
                              food_in_other_meals, consolidate_meal_entry)
 from nutrition_studio.ui.meal_row import MealRowController
+from nutrition_studio.ui.custom_food import CustomFoodDialog
+from nutrition_studio.domain.custom_food import is_custom_food, validate_custom_food, meal_food_identity
 from nutrition_studio.domain.metrics import NUTRIENTS, NUTRIENT_BY_KEY
 from nutrition_studio.domain.profiles import profile_age
+from nutrition_studio.domain.body_fat_goal import (estimate_body_fat_goal, body_fat_goal_labels,
+    body_fat_goal_breakdown, ASSUMPTIONS as BODY_FAT_GOAL_ASSUMPTIONS)
 from nutrition_studio.domain.calculations import (
     MACROS,
     MEALS,
     nonnegative_number,
     macro_reference_status,
+    macro_range_text,
     meal_nutrients,
     LBS_TO_KG_RATIO,
     PROTEIN_G_PER_KG,
@@ -289,18 +294,60 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         self._initial_ui_preferences_job = self.after(1000, self._schedule_ui_preferences_save)
         self._profile_clock_date = datetime.date.today()
         self._profile_clock_job = self.after(60000, self._check_profile_clock)
+        self.bind("<FocusIn>", self._on_date_focus, add="+")
 
     def _check_profile_clock(self):
-        """Refresh calendar-derived fields in open editors without changing context."""
+        """Catch midnight, including a delayed timer after the computer wakes."""
         if getattr(self, "_destroying", False):
             return
+        self._refresh_date_state()
+        self._profile_clock_job = self.after(60000, self._check_profile_clock)
+
+    def _on_date_focus(self, _event=None):
+        """Recheck the local day when focus returns; unchanged days are cheap."""
+        self._refresh_date_state()
+
+    def _refresh_date_state(self, *, force=False):
+        """Apply calendar permissions in place, without saving or reloading drafts."""
+        if (getattr(self, "_destroying", False) or self._operation_busy()
+                or self._is_loading):
+            return
         today = datetime.date.today()
-        if today != self._profile_clock_date and not self._operation_busy():
-            for editor in list(self._database_editors):
+        changed = today != getattr(self, "_profile_clock_date", None)
+        if not changed and not force:
+            return
+        try:
+            selected = datetime.datetime.strptime(self.date_var.get().strip(), "%d%b%Y").date()
+        except ValueError:
+            self._refresh_context_state(today=today)
+            return
+
+        is_past = selected < today
+        profile = self.prof_name.get().strip()
+        historical_editing = (is_past and bool(profile)
+                              and self._backdated_edit_context == (self.date_var.get(), profile))
+        for widget, default_state in getattr(self, "profile_input_widgets", []):
+            widget.configure(state=default_state if selected == today else "disabled")
+        if hasattr(self, "btn_edit_logs"):
+            self.btn_edit_logs.configure(
+                text="🔓 Editing" if historical_editing else "✏️ Edit",
+                state="normal" if is_past and profile and not historical_editing else "disabled",
+                style="Nutrition.Editing.warning.TButton" if historical_editing else "Nutrition.Edit.warning.Outline.TButton")
+        can_edit_logs = not is_past or historical_editing
+        for button in getattr(self, "_custom_food_buttons", {}).values():
+            button.configure(state="normal" if can_edit_logs and profile else "disabled")
+        if not can_edit_logs:
+            self.hide_autocomplete()
+            self._cancel_meal_drag()
+        for rows in self.row_data.values():
+            for row in rows:
+                row["_controller"].apply_date_permissions(can_edit_logs)
+        self._refresh_context_state(today=today)
+        if changed:
+            for editor in list(getattr(self, "_database_editors", [])):
                 if editor.winfo_exists():
                     editor.refresh_profile_ages()
             self._profile_clock_date = today
-        self._profile_clock_job = self.after(60000, self._check_profile_clock)
 
     def _get_ui_window_size(self):
         """Track the usable main-window size, not a short-lived minimized size."""
@@ -758,11 +805,12 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         tabs.focus_set()
 
     def _show_log_date(self, target_date):
+        """Display a date through the normal save, reload, and historical-lock path."""
         if self._operation_busy():
             return False
-        """Display a date through the normal save, reload, and historical-lock path."""
         selected = target_date.strftime("%d%b%Y")
         if self.date_var.get().strip() == selected:
+            self._refresh_date_state(force=True)
             return
         self.date_var.set(selected)
         self.switch_context(selected, self.prof_name.get())
@@ -873,13 +921,13 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         elif right > viewport_left + table.canvas.winfo_width():
             table.canvas.xview_moveto(max(0, right - table.canvas.winfo_width() + 8) / width)
 
-    def _refresh_context_state(self):
+    def _refresh_context_state(self, today=None):
         if not hasattr(self, "_context_state_text"):
             return
         try:
-            text, status = journal_mode(self.date_var.get(), self.prof_name.get(), self._backdated_edit_context)
+            text, status = journal_mode(self.date_var.get(), self.prof_name.get(), self._backdated_edit_context, today)
             date = datetime.datetime.strptime(self.date_var.get(), "%d%b%Y")
-            self._date_display.set(date.strftime("%d %b %Y"))
+            self._date_display.set(date.strftime("%A, %d %b %Y"))
         except ValueError:
             text, status = "Invalid date", "warning"
             self._date_display.set(self.date_var.get())
@@ -1066,7 +1114,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             messagebox.showerror("Invalid Date", "The selected log date is invalid.")
             return
 
-        today = datetime.datetime.now().date()
+        today = datetime.date.today()
         if selected_date >= today:
             messagebox.showinfo("Edit Logs", "The Edit button is only needed for backdated logs.")
             return
@@ -1086,9 +1134,8 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
 
         self._backdated_edit_context = context
 
-        # Rebuild the current historical context without the read-only lock.
-        # Using switch_context keeps the same row behavior as current-day logs.
-        self.switch_context(date_str, profile)
+        # Unlock in place so an overnight draft is not replaced by saved data.
+        self._refresh_date_state(force=True)
 
     def build_profile_section(self):
         build_profile_controls(self)
@@ -1278,7 +1325,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
 
         try:
             sel_date_obj = datetime.datetime.strptime(new_date, "%d%b%Y").date()
-            today_obj = datetime.datetime.now().date()
+            today_obj = datetime.date.today()
             is_future = sel_date_obj > today_obj
             is_past = sel_date_obj < today_obj
         except ValueError:
@@ -1286,30 +1333,10 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             is_past = False
             sel_date_obj = datetime.date.today()
 
-        if hasattr(self, 'profile_input_widgets'):
-            for widget, default_state in self.profile_input_widgets:
-                if is_future or is_past:
-                    widget.configure(state="disabled")
-                else:
-                    widget.configure(state=default_state)
-                    
         if hasattr(self, 'btn_clear_logs'):
             self.btn_clear_logs.configure(state="normal")
             if hasattr(self, 'btn_switch_logs'):
                 self.btn_switch_logs.configure(state="normal")
-
-        historical_editing = (
-            is_past
-            and bool(new_prof)
-            and self._backdated_edit_context == (new_date, new_prof)
-        )
-        if hasattr(self, 'btn_edit_logs'):
-            if historical_editing:
-                self.btn_edit_logs.configure(text="🔓 Editing", state="disabled", style="Nutrition.Editing.warning.TButton")
-            elif is_past and new_prof:
-                self.btn_edit_logs.configure(text="✏️ Edit", state="normal", style="Nutrition.Edit.warning.Outline.TButton")
-            else:
-                self.btn_edit_logs.configure(text="✏️ Edit", state="disabled", style="Nutrition.Edit.warning.Outline.TButton")
 
         # STRICT CONTEXT FALLBACK LOGIC
         if is_future:
@@ -1340,6 +1367,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         if bf_val in ["0", "0.0"]:
             bf_val = ""
         self.prof_bf.set(bf_val)
+        self.prof_target_bf.set(dp.get("target_bodyfat", ""))
         for control, message, label in getattr(self, "_profile_error_fields", {}).values():
             if message.get():
                 message.set("")
@@ -1347,6 +1375,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
                 control.configure(style="Nutrition.Profile.TEntry")
             
         self.calculate_nutrition()
+        self._refresh_body_fat_goal(force=True)
         
         temp_log = self.all_temp_logs.get((new_date, new_prof), {})
         for meal_name in MEALS:
@@ -1356,20 +1385,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         self._is_loading = False
         self.update_all_totals()
         
-        if is_past and not historical_editing:
-            for meal_name in MEALS:
-                if self.row_data[meal_name]:
-                    blank_row = self.row_data[meal_name][-1]
-                    for w in blank_row["_widgets"]:
-                        try: w.grid_remove()
-                        except Exception: pass
-                            
-                    for populated_row in self.row_data[meal_name][:-1]:
-                        for btn in populated_row["_action_buttons"].values():
-                            try: btn.configure(state="disabled")
-                            except Exception: pass
-        
-        self._refresh_context_state()
+        self._refresh_date_state(force=True)
         return True
 
     def add_populated_row(self, meal, food, amount, snapshot=None):
@@ -1421,6 +1437,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         self.reference_grid = ttk.Frame(self.nutrition_section)
         self.reference_grid.pack(fill="x", padx=UI_CARD_PAD, pady=(UI_SPACE_XS, 0))
         self._reference_cards = {}
+        self._reference_details = {}
         self._reference_status = {}
         labels = [(nutrient.key, nutrient.reference_label) for nutrient in NUTRIENTS]
         for column, (key, caption) in enumerate(labels):
@@ -1438,6 +1455,10 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             self.ui_target_lbls[key] = ttk.Label(values, textvariable=self.disp_target[key],
                                                  font=(UI_FONT, 10, "bold"), style="Nutrition.Value.TLabel")
             self.ui_target_lbls[key].pack(side="left")
+            detail = ttk.Label(card, text="", style="Nutrition.Muted.TLabel",
+                               font=(UI_FONT, 9), wraplength=150)
+            detail.pack(anchor="w")
+            self._reference_details[key] = detail
             progress = ttk.Frame(card)
             progress.pack(fill="x", pady=2)
             self.ui_progress_bars[key] = ttk.Progressbar(progress, variable=self.prog_macros[key], maximum=100, length=30)
@@ -1451,7 +1472,8 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             status_label.pack(anchor="w")
             self._reference_cards[key] = (card, status_label)
             self.disp_status[key].trace_add("write", lambda *_, selected=key: self._update_reference_status(selected))
-            HoverHelp(card, lambda selected=key: self.disp_status[selected].get())
+            HoverHelp(card, lambda selected=key: self.disp_status[selected].get()
+                      + "\n% Target = intake / target. Carb/fat ranges use goal-adjusted calories.")
         self.nut_notice = tk.StringVar(value="Enter a complete adult profile to see estimates.")
         self._notice_summary = tk.StringVar()
         self.nut_notice_label = ttk.Label(self.nutrition_section, textvariable=self._notice_summary,
@@ -1465,14 +1487,18 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
     def _update_reference_status(self, key):
         full = self.disp_status[key].get()
         has_icon = full.startswith(("✅", "⚠️", "❌", "ℹ️"))
-        self._reference_status[key].set(full.split(" ", 1)[1] if has_icon else full)
+        text = full.split(" ", 1)[1] if has_icon else full
+        if key in ("carbs", "fat") and full:
+            text = ("Within range" if full.startswith("✅") else
+                    "Below range" if "Below" in full else "Above range")
+        self._reference_status[key].set(text)
         status = ("success" if full.startswith("✅") else "warning" if full.startswith("⚠️") else
                   "danger" if full.startswith("❌") else "info" if full else "secondary")
         self._reference_cards[key][1].configure(style=nutrition_label_style(status))
 
     def _update_reference_notice(self):
         if self.target_macros["cals"] > 0:
-            text = "Estimates, not strict limits. Energy includes logged + estimated unlogged calories."
+            text = "Estimates, not limits. % = intake / target. Energy includes estimated unlogged kcal."
         elif self.base_tdee > 0:
             text = "Targets unavailable — open Profile details or Calculation Breakdown for the reason."
         else:
@@ -1483,6 +1509,8 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         self.nut_notice_label.configure(wraplength=max(200, self.nutrition_section.winfo_width() - 2 * UI_CARD_PAD))
         for card, label in self._reference_cards.values():
             label.configure(wraplength=max(80, card.winfo_width()))
+        for key, label in self._reference_details.items():
+            label.configure(wraplength=max(80, self._reference_cards[key][0].winfo_width()))
 
     def open_calculation_breakdown(self):
         """Show a scrollable, read-only breakdown of the current calculations."""
@@ -1497,6 +1525,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             logged_kcal=self._macro_total("cals"),
             unlogged_kcal=self.prof_unlogged.get(),
         )
+        sections.extend(body_fat_goal_breakdown(self._body_fat_goal_estimate()))
         popup = tb.Toplevel(self)
         popup.title("Calculation Breakdown")
         popup.geometry(dialog_size(840, 700, self.winfo_screenwidth(), self.winfo_screenheight()))
@@ -1629,8 +1658,9 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             self.fat_lower_limit, self.fat_upper_limit = result['fat_lower'], result['fat_upper']
             self.target_macros.update(result['macros'])
             self.calculation_notice = (
-                "Estimates only, not strict limits. Carbs/fat are reference allocations; "
-                "fiber is based on estimated maintenance energy."
+                "Estimates only, not strict limits. Carb (45-65%) and fat (20-35%) ranges "
+                "use goal-adjusted calories. Fiber uses age/sex adequate intake. "
+                "% Target compares intake with the gram target, not a calorie share."
             )
             self.nut_notice.set(self.calculation_notice)
             if hasattr(self, "nut_notice_label"):
@@ -1675,6 +1705,12 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             self.disp_consumed[macro_key].set(formatted_val)
 
         if self.target_macros["cals"] > 0:
+            for key, label in getattr(self, "_reference_details", {}).items():
+                detail = (f"{macro_range_text(key, self.target_macros['cals'])} g range"
+                          if key in ("carbs", "fat") else
+                          "Adequate intake" if key == "fib" else
+                          "Exercise target" if key == "pro" else "Goal calorie target")
+                label.configure(text=detail)
             for macro_key in MACROS:
                 if macro_key == "cals":
                     self.disp_target[macro_key].set(f"{self.target_macros['cals']:.0f}")
@@ -1711,6 +1747,8 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
                 if macro_key in self.ui_progress_bars:
                     self.ui_progress_bars[macro_key].configure(bootstyle=style)
         else:
+            for label in getattr(self, "_reference_details", {}).values():
+                label.configure(text="")
             for macro_key in MACROS:
                 self.disp_target[macro_key].set("--")
                 self.prog_macros[macro_key].set(0.0)
@@ -1730,9 +1768,44 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             self._weight_edited = True
             self._mark_unsaved()
 
+    def _body_fat_goal_estimate(self):
+        deficit = None
+        try:
+            targets = compute_adult_nutrition_targets(
+                weight_lbs=self.prof_weight.get(), height_cm=self.prof_height.get(),
+                age=self.prof_age.get(), gender=self.prof_gender.get(),
+                activity=self.prof_activity.get().strip(), goal=self.prof_goal.get().strip(),
+                body_fat_percent=self.prof_bf.get().strip() or None)
+            deficit = targets["tdee"] - targets["macros"]["cals"]
+        except (ValueError, TypeError, OverflowError):
+            pass
+        return estimate_body_fat_goal(weight_lbs=self.prof_weight.get(),
+            body_fat_percent=self.prof_bf.get(), target_body_fat=self.prof_target_bf.get(),
+            planned_deficit=deficit, start_date=self.date_var.get())
+
+    def _refresh_body_fat_goal(self, *_, force=False):
+        if not hasattr(self, "_body_fat_goal_values") or (self._is_loading and not force):
+            return
+        result = self._body_fat_goal_estimate()
+        for key, value in body_fat_goal_labels(result).items():
+            self._body_fat_goal_values[key].set(value)
+        heading, estimates, notice = self._body_fat_goal_panels
+        if result.status == "not_set":
+            for panel in self._body_fat_goal_panels:
+                panel.pack_forget()
+            return
+        if not heading.winfo_manager():
+            heading.pack(anchor="w", pady=(UI_SPACE_SM, UI_SPACE_SM))
+            estimates.pack(fill="x", pady=(0, UI_SPACE_SM))
+            notice.pack(fill="x", pady=(0, UI_SPACE_SM))
+        basis = f"Planned deficit: {result.deficit:,.0f} kcal/day. " if result.deficit is not None else ""
+        self._body_fat_goal_notice.set(basis + (result.message + " " if result.message else "") + BODY_FAT_GOAL_ASSUMPTIONS)
+        self._schedule_profile_layout()
+
     def _validate_profile_inputs(self):
         fields = (("Age", self.prof_age, "age"), ("Height (cm)", self.prof_height, "positive"),
                   ("Weight (lbs)", self.prof_weight, "positive"), ("Body Fat (%)", self.prof_bf, "percentage"),
+                  ("Target Body Fat (%)", self.prof_target_bf, "percentage"),
                   ("Est. Unlogged Calories (kcal)", self.prof_unlogged, "nonnegative"))
         valid = True
         for title, variable, rule in fields:
@@ -1813,6 +1886,19 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         ]
         
         for i, header_text in enumerate(headers): 
+            if i == 7:
+                actions = ttk.Frame(container)
+                actions.grid(row=0, column=i, sticky="w", padx=(10, 2), pady=UI_SPACE_SM)
+                ttk.Label(actions, text="Action", font=(UI_FONT, 10, "bold"),
+                          style="Nutrition.Heading.TLabel").pack(side="left", padx=(0, 6))
+                button = ttk.Button(actions, text="One-off…", style="Nutrition.Compact.TButton",
+                                    command=lambda meal=meal_name: self.open_custom_food(meal))
+                button.pack(side="left")
+                HoverHelp(button, "Log a one-off food/drink with manual serving and nutrition")
+                if not hasattr(self, "_custom_food_buttons"):
+                    self._custom_food_buttons = {}
+                self._custom_food_buttons[meal_name] = button
+                continue
             align = "e" if 1 <= i <= 6 else "w"
             pad = (10, 2) if i == 7 else 2
             
@@ -1954,7 +2040,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
 
     def _validate_meal_row(self, row):
         food, quantity = row["food"].get().strip(), row["amount"].get().strip()
-        error = validate_meal_input(food, quantity, self.food_db, row.get("_loaded_identity"))
+        error = validate_meal_input(food, quantity, self.food_db, row.get("_loaded_identity"), row.get("_snapshot"))
         if "error" in row:
             row["error"].set(error)
             row["_widgets"][0].configure(style="Nutrition.Invalid.TEntry" if error.startswith("Select") else "TEntry")
@@ -1964,6 +2050,50 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
             else:
                 row["_error_label"].pack_forget()
         return not error
+
+    def _custom_food_editable(self):
+        if self._operation_busy() or self._is_loading or not self.prof_name.get().strip():
+            return False
+        try:
+            selected = datetime.datetime.strptime(self.date_var.get(), "%d%b%Y").date()
+        except ValueError:
+            return False
+        return (selected >= datetime.date.today()
+                or self._backdated_edit_context == (self.date_var.get(), self.prof_name.get()))
+
+    def open_custom_food(self, meal, row=None):
+        if not self._custom_food_editable() or meal not in MEALS:
+            return False
+        popup = getattr(self, "_custom_food_dialog", None)
+        if popup is not None and popup.winfo_exists():
+            popup.lift()
+            return popup
+        row = self.row_data[meal][-1] if row is None else row
+        self.hide_autocomplete()
+        self._cancel_meal_drag()
+        self._custom_food_dialog = CustomFoodDialog(self, meal, row)
+        return self._custom_food_dialog
+
+    def _commit_custom_food(self, meal, row, record, context):
+        if (context != (self.date_var.get(), self.prof_name.get()) or not self._custom_food_editable()
+                or not any(item is row for item in self.row_data.get(meal, []))):
+            raise ValueError("This journal is locked or has changed. Close the form and reopen it for the selected day.")
+        if row.get("_committed") and not is_custom_food(row.get("_snapshot")):
+            raise ValueError("Use the empty entry row to log a one-off food.")
+        validate_custom_food(record["food"], record["amount"], record["snapshot"])
+        if not self._validate_profile_inputs():
+            return False
+        row["_suspend_calc"] = True
+        try:
+            row["food"].set(record["food"])
+            row["amount"].set(record["amount"])
+            row["_snapshot"] = deepcopy(record["snapshot"])
+            row["_loaded_identity"] = None
+        finally:
+            row["_suspend_calc"] = False
+        row["_calculate_macros"]()
+        row["_on_add"](persist=False, focus_next=False)
+        return self.save_temp_data_silent() is not False
 
     def _move_meal_row(self, meal, row, offset):
         if row not in self.row_data[meal]:
@@ -2021,7 +2151,8 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         action = "Distribute"
         try:
             meals = logs[(date, profile)]
-            consolidate = automatic and food_in_other_meals(meals, meal_name, row_vars["food"].get())
+            consolidate = automatic and food_in_other_meals(meals, meal_name, row_vars["food"].get(),
+                                                           row_vars.get("_snapshot"))
             action = "Consolidate" if consolidate else "Distribute"
             transform = consolidate_meal_entry if consolidate else distribute_meal_entry
             logs[(date, profile)] = transform(meals, meal_name, index)
@@ -2042,7 +2173,8 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
                 if controller is None or not row.get("_committed"):
                     continue
                 before = row.get("_edit_before")
-                name = (before["record"]["food"] if before else row["food"].get()).strip()
+                name = meal_food_identity(before["record"]["food"] if before else row["food"].get(),
+                                          before["record"].get("snapshot") if before else row.get("_snapshot"))
                 food_meals.setdefault(name, set()).add(meal)
                 controllers.append((meal, name, controller))
         for meal, name, controller in controllers:
@@ -2237,6 +2369,9 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         frame = row["_button_frame"]
         if not container.winfo_exists() or not frame.winfo_exists():
             return
+        if not any(widget.winfo_manager() == "grid" for widget in row["_widgets"]):
+            container.grid_rowconfigure(row["_grid_row"], minsize=0)
+            return
         buttons = row["_action_buttons"]
         save_width = buttons["save"].winfo_reqwidth()
         scale = self._zoom_percent / 100
@@ -2290,6 +2425,9 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         values = {field: getattr(self, "prof_" + field).get()
                   for field in ("gender", "age", "height", "weight", "activity", "goal", "adjustment", "unlogged")}
         values["bodyfat"] = self.prof_bf.get()
+        if (self.prof_target_bf.get().strip() or "target_bodyfat" in self.daily_profiles.get((date, profile), {})
+                or "target_bodyfat" in self.profiles_db.get(profile, {})):
+            values["target_bodyfat"] = self.prof_target_bf.get().strip()
         self.journal_state.capture_day(date, profile, values)
 
     def _sorted_log_records(self):
@@ -2489,6 +2627,16 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         if self.prof_bf.get().strip():
             profile.append(f"Body fat: {float(self.prof_bf.get()):g}%")
         profile.extend((f"Activity: {self.prof_activity.get()}", f"Goal: {self.prof_goal.get()}"))
+        body_goal = self._body_fat_goal_estimate()
+        if body_goal.status != "not_set":
+            labels = body_fat_goal_labels(body_goal)
+            current = f"{body_goal.current:g}%" if body_goal.current is not None else "--"
+            target = f"{body_goal.target:g}%" if body_goal.target is not None else self.prof_target_bf.get() + "%"
+            profile.append(f"Body fat goal: {current} → {target}")
+            if body_goal.target_lbs is not None:
+                profile.append(f"Est. target weight: {labels['weight']}")
+            date_text = labels['date'] + (f" ({labels['days']})" if body_goal.days is not None else "")
+            profile.append(f"Est. goal date: {date_text}")
         profile.append(f"Calorie balance (est.): {calorie_balance_description(energy['balance'])}")
         meals = {}
         for meal in MEALS:
@@ -2572,6 +2720,7 @@ class NutritionTrackerApp(JournalStateOwner, tb.Window):
         """Capture plain values once, keeping the renderer independent of Tk."""
         profile = {field: getattr(self, "prof_" + field).get()
                    for field in ("age", "gender", "height", "weight", "activity", "goal", "bf", "unlogged")}
+        profile["target_bodyfat"] = self.prof_target_bf.get()
         meals = {}
         for meal in MEALS:
             meals[meal] = []

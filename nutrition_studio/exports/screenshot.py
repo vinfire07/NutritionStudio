@@ -95,6 +95,7 @@ def screenshot_layout(data, width=SCREENSHOT_WIDTH):
     vertical_padding = round(SNAPSHOT_VERTICAL_PADDING * scale)
     content_width = width - 2 * margin
     ink, muted = "#18222B", "#526170"
+    blue = "#245477"
     fonts, operations = {}, []
     y = margin + vertical_padding
 
@@ -120,15 +121,16 @@ def screenshot_layout(data, width=SCREENSHOT_WIDTH):
         operations.append(("rule", (margin, y, width - margin, y), None, None, "#D4DDE5"))
         y += round(32 * scale)
 
-    def columns(values, edges, size=42, bold=False, right=()):
+    def columns(values, edges, size=42, bold=False, right=(), bold_columns=(), color=ink):
         nonlocal y
-        face = font(size, bold)
-        lines = [wrap_screenshot_text(value, face, end - start) for value, (start, end) in zip(values, edges)]
+        faces = [font(size, bold or column in bold_columns) for column in range(len(values))]
+        lines = [wrap_screenshot_text(value, face, end - start)
+                 for value, face, (start, end) in zip(values, faces, edges)]
         line_height = round(size * 1.35 * scale)
-        for column, ((start, end), wrapped) in enumerate(zip(edges, lines)):
+        for column, ((start, end), wrapped, face) in enumerate(zip(edges, lines, faces)):
             for offset, line in enumerate(wrapped):
                 x = end - face.getlength(line) if column in right else start
-                operations.append(("text", (x, y + offset * line_height), line, face, ink))
+                operations.append(("text", (x, y + offset * line_height), line, face, color))
         y += max(map(len, lines)) * line_height + round(18 * scale)
 
     text("NUTRITION STUDIO", 66, True, "center")
@@ -143,26 +145,34 @@ def screenshot_layout(data, width=SCREENSHOT_WIDTH):
     quantity_width, gutter = round(230 * scale), round(40 * scale)
     food_edges = ((margin, width - margin - quantity_width - gutter),
                   (width - margin - quantity_width, width - margin))
-    for meal, items in data["meals"].items():
-        text(meal.upper(), 48, True)
+    for number, (meal, items) in enumerate(data["meals"].items(), start=1):
+        text(f"{number:02d} {meal.upper()}", 48, True, color=blue)
         columns(("Food Item", "Amount"), food_edges, 36, True, right=(1,))
         if not items:
             text("No foods logged", 40, color=muted)
         for item in items:
             columns((item["food"], item["amount"]), food_edges, right=(1,))
-        rule()
+        if number < len(data["meals"]):
+            rule()
 
-    text("DAILY FOOD TOTALS", 48, True)
+    y += round(36 * scale)
+    operations.append(("rule", (margin, y, width - margin, y), round(6 * scale), None, blue))
+    y += round(40 * scale)
+    padding = round(24 * scale)
+    y += padding
+    text("DAILY FOOD TOTALS — ALL MEALS", 48, True, color=blue)
     total_amount_width = max(quantity_width,
                              math.ceil(font(36, True).getlength("Total Amount")) + round(24 * scale))
     total_edges = ((margin, width - margin - total_amount_width - gutter),
                    (width - margin - total_amount_width, width - margin))
-    columns(("Food Item", "Total Amount"), total_edges, 36, True, right=(1,))
+    columns(("Food Item", "Total Amount"), total_edges, 36, True, right=(1,), color=blue)
     totals = daily_food_totals(data["meals"])
     if not totals:
         text("No foods logged", 40, color=muted)
     for item in totals:
-        columns((item["food"], item["amount"]), total_edges, right=(1,))
+        columns((item["food"], item["amount"]), total_edges, right=(1,), bold_columns=(1,), color=blue)
+    y += padding
+    y += round(16 * scale)
     rule()
 
     text("NUTRITION REFERENCES", 48, True)
@@ -170,7 +180,7 @@ def screenshot_layout(data, width=SCREENSHOT_WIDTH):
         columns((label, value), ((margin, margin + round(620 * scale)),
                                 (margin + round(660 * scale), width - margin)), 40, right=(1,))
     rule()
-    # Equal numeric columns keep Intake, Reference, and % Ref. evenly spaced.
+    # Progress uses gram targets; range details stay in the UI and HTML report.
     nutrient_width = round(360 * scale)
     numeric_width = (content_width - nutrient_width - 3 * gutter) / 3
     reference_edges = [(margin, margin + nutrient_width)]
@@ -178,7 +188,7 @@ def screenshot_layout(data, width=SCREENSHOT_WIDTH):
     for _ in range(3):
         reference_edges.append((round(column_start), round(column_start + numeric_width)))
         column_start += numeric_width + gutter
-    columns(("Nutrient", "Intake", "Reference", "% Ref."), reference_edges, 36, True, right=(1, 2, 3))
+    columns(("Nutrient", "Intake", "Target", "% Target"), reference_edges, 36, True, right=(1, 2, 3))
     for row in data["references"]:
         columns(row, reference_edges, 40, right=(1, 2, 3))
     rule()
@@ -203,7 +213,8 @@ def save_screenshot_jpg(data, destination, width=SCREENSHOT_WIDTH):
             if kind == "text":
                 drawing.text(coordinates, value, font=font, fill=color, anchor="lt")
             else:
-                drawing.line(coordinates, fill=color, width=max(1, round(2 * width / SCREENSHOT_WIDTH)))
+                drawing.line(coordinates, fill=color,
+                             width=value or max(1, round(2 * width / SCREENSHOT_WIDTH)))
         descriptor, temporary = tempfile.mkstemp(prefix=".screenshot_", suffix=".jpg", dir=destination.parent)
         os.close(descriptor)
         image.save(temporary, format="JPEG", quality=95, optimize=True, progressive=True)

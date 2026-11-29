@@ -81,6 +81,10 @@ window.addEventListener('load', () => {
         emptyMeals: document.querySelectorAll('.empty-meal').length,
         percentages: cards.map(card => parseFloat(card.querySelector('dl > div:last-child dd').textContent)),
         bars: cards.map(card => parseFloat(card.querySelector('.progress-bar-fill').style.width)),
+        goalBeforeOverview: !!document.querySelector('.body-fat-goal-panel') &&
+            !!(document.querySelector('.body-fat-goal-panel').compareDocumentPosition(document.querySelector('#daily-overview')) & Node.DOCUMENT_POSITION_FOLLOWING),
+        goalTextFits: [...document.querySelectorAll('.body-fat-goal-grid dd')]
+            .every(item => item.scrollWidth <= item.clientWidth + 1),
     };
     // Apply the report's print rules to inspect their computed styles, then
     // remove the inspection overrides before screenshots and actual PDF output.
@@ -144,7 +148,7 @@ class ReportStructureTests(ReportFixture, unittest.TestCase):
                     self.assertIn(f'id="{target}"', report)
                 self.assertEqual(report.count('<dt>Intake</dt>'), 5)
                 self.assertEqual(report.count('<dt>Reference</dt>'), 5)
-                self.assertEqual(report.count('<dt>% Ref.</dt>'), 5)
+                self.assertEqual(report.count('<dt>% Target</dt>'), 5)
                 self.assertEqual(report.count('class="empty-meal">No foods logged'), 2)
                 self.assertEqual(report.count('class="calculation-grid">'), 2)
                 self.assertIn('Basal metabolic rate (BMR)', report)
@@ -159,6 +163,29 @@ class ReportStructureTests(ReportFixture, unittest.TestCase):
 @unittest.skipUnless(os.environ.get('NUTRITION_BROWSER_TESTS') == '1' and CHROME.exists(),
                      'Requires an explicitly enabled local Chrome renderer')
 class ChromeReportLayoutTests(ReportFixture, unittest.TestCase):
+    def test_body_fat_goal_panel_on_phone_desktop_and_print(self):
+        from nutrition_studio.domain.calculations import compute_adult_nutrition_targets
+        from nutrition_studio.exports.report import render_html_report
+        app = self.case.app
+        app.prof_target_bf.set('13')
+        app.prof_bf.set('21.6')
+        app.prof_goal.set('Lose Weight')
+        result = compute_adult_nutrition_targets(weight_lbs=app.prof_weight.get(), height_cm=app.prof_height.get(),
+            age=app.prof_age.get(), gender=app.prof_gender.get(), activity=app.prof_activity.get(),
+            goal='Lose Weight', body_fat_percent=21.6)
+        app.base_tdee, app.target_macros = result['tdee'], result['macros']
+        app.cals_lower, app.cals_upper = result['calorie_lower'], result['calorie_upper']
+        app.fat_lower_limit, app.fat_upper_limit = result['fat_lower'], result['fat_upper']
+        for dark in (False, True):
+            app._dark_mode = dark
+            report = render_html_report(app._html_report_data())
+            for width in (390, 1440):
+                with self.subTest(dark=dark, width=width):
+                    info, _ = self.render(report, width, f'body_goal_{dark}_{width}', pdf=width == 1440)
+                    self.assertFalse(info['overflow'])
+                    self.assertTrue(info['goalBeforeOverview'])
+                    self.assertTrue(info['goalTextFits'])
+
     def render(self, report, width, label, pdf=False):
         directory = Path(self.case.temp.name)
         page = directory / f'{label}.html'
@@ -235,7 +262,7 @@ class ChromeReportLayoutTests(ReportFixture, unittest.TestCase):
                     self.assertEqual(info['width'], width)
                     self.assertFalse(info['overflow'])
                     self.assertTrue(info['linksResolve'])
-                    self.assertEqual(info['fields'], [['Intake', 'Reference', '% Ref.']] * 5)
+                    self.assertEqual(info['fields'], [['Intake', 'Reference', '% Target']] * 5)
                     self.assertAlmostEqual(info['energyWidth'], info['gridWidth'], delta=2)
                     self.assertTrue(info['cardContentFits'])
                     widths = [card['width'] for card in info['macros']]

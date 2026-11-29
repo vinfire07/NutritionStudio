@@ -30,6 +30,7 @@ def build_profile_controls(self):
     self.prof_adjustment = tk.StringVar(value="0")  # Legacy workbook field only.
     self.prof_unlogged = tk.StringVar(value="0")
     self.prof_bf = tk.StringVar(value="")
+    self.prof_target_bf = tk.StringVar(value="")
     self.disp_bmi = tk.StringVar(value="")
     self.profile_input_widgets = []
     self._profile_grid_groups = {}
@@ -99,9 +100,9 @@ def build_profile_controls(self):
         return field, control
 
     def add_group(key, caption, specs, maximum_columns):
-        ttk.Label(body, text=caption, style="Nutrition.Heading.TLabel",
-                  font=(UI_FONT, 10, "bold")).pack(
-                      anchor="w", pady=(UI_SPACE_SM, UI_SPACE_SM))
+        heading = ttk.Label(body, text=caption, style="Nutrition.Heading.TLabel",
+                            font=(UI_FONT, 10, "bold"))
+        heading.pack(anchor="w", pady=(UI_SPACE_SM, UI_SPACE_SM))
         container = ttk.Frame(body)
         container.pack(fill="x", pady=(0, UI_SPACE_SM))
         fields = []
@@ -117,6 +118,7 @@ def build_profile_controls(self):
             if spec["title"] == "Name":
                 self.profile_cb = control
         self._profile_grid_groups[key] = (container, fields, maximum_columns)
+        return heading, container
 
     add_group("personal", "PERSONAL INFORMATION", [
         dict(title="Age", variable=self.prof_age,
@@ -163,6 +165,9 @@ def build_profile_controls(self):
         dict(title="Goal", variable=self.prof_goal,
              choices=["Lose Weight", "Maintain Weight", "Gain Weight"],
              preferred_width=180),
+        dict(title="Target Body Fat (%)", variable=self.prof_target_bf,
+             validator=self.vcmd_float, preferred_width=180,
+             help_text="Optional body-fat goal, e.g. 13 for 13%. Estimates assume lean mass is preserved; this does not change calorie or macro targets."),
         dict(title="Est. Unlogged Calories (kcal)",
              variable=self.prof_unlogged, validator=self.vcmd_float,
              preferred_width=250,
@@ -170,7 +175,25 @@ def build_profile_controls(self):
                         "and condiments. Adds to estimated intake only, "
                         "not to the calorie reference. Older Adjustment "
                         "values are not converted.")),
-    ], maximum_columns=3)
+    ], maximum_columns=4)
+
+    self._body_fat_goal_values = {key: tk.StringVar(value="--") for key in ("weight", "loss", "days", "date")}
+    heading, estimates = add_group("body_fat_goal", "BODY FAT GOAL ESTIMATE", [
+        dict(title="Target weight", variable=self._body_fat_goal_values["weight"], read_only=True, preferred_width=230),
+        dict(title="Fat loss needed", variable=self._body_fat_goal_values["loss"], read_only=True, preferred_width=170),
+        dict(title="Days remaining", variable=self._body_fat_goal_values["days"], read_only=True, preferred_width=150),
+        dict(title="Estimated goal date", variable=self._body_fat_goal_values["date"], read_only=True, preferred_width=230),
+    ], maximum_columns=4)
+    self._body_fat_goal_notice = tk.StringVar()
+    notice = ttk.Label(body, textvariable=self._body_fat_goal_notice, style="Nutrition.Muted.TLabel",
+                       font=(UI_FONT, 9), wraplength=800)
+    notice.bind("<Configure>", lambda event: notice.configure(wraplength=max(160, event.width - 2)))
+    self._body_fat_goal_panels = (heading, estimates, notice)
+    for panel in self._body_fat_goal_panels:
+        panel.pack_forget()
+    for variable in (self.prof_weight, self.prof_height, self.prof_age, self.prof_gender,
+                     self.prof_activity, self.prof_goal, self.prof_bf, self.prof_target_bf):
+        variable.trace_add("write", self._refresh_body_fat_goal)
 
     # Resize and zoom change the placement, not the widgets or their values.
     self.profile_section.bind("<Configure>", self._schedule_profile_layout, add="+")

@@ -1,7 +1,9 @@
 # Nutrition Studio
 
 A desktop food and fitness journal with SQLite storage, Excel exchange,
-HTML reports, and JPG snapshots.
+HTML reports, and JPG snapshots. Log saved database foods or use **One-off…**
+in a meal’s Action heading to enter a food/drink serving and its nutrition totals
+without adding a food definition.
 
 ## Run
 
@@ -70,6 +72,10 @@ Tests and benchmarks write to temporary databases/workbook copies.
 See [CONTRIBUTING.md](CONTRIBUTING.md), [the architecture](docs/ARCHITECTURE.md),
 [the migration report](docs/MIGRATION_REPORT.md), and
 [the performance report](docs/PERFORMANCE_REPORT.md).
+The [nutrition reference rules](docs/NUTRITION_REFERENCES.md) explain the
+calorie basis, carb/fat ranges, fiber adequate intakes, and target percentages.
+The [body-fat goal estimate](docs/BODY_FAT_GOAL.md) describes optional goal
+planning, its assumptions, saved metadata, and report/snapshot summaries.
 
 ## Shared standards maintenance
 

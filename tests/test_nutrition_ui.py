@@ -8,6 +8,7 @@ import threading
 import unittest
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import openpyxl
@@ -123,6 +124,71 @@ class NativeLayoutTests(unittest.TestCase):
         finally:
             editor.destroy()
 
+    def test_reference_ranges_and_target_percentages_remain_readable(self):
+        self.app._is_loading = True
+        try:
+            for field, value in dict(age='33', gender='Male', weight='147.2', height='157',
+                                     bf='21.7', goal='Lose Weight',
+                                     activity='Moderate Exercise (3-5 days/week)').items():
+                getattr(self.app, 'prof_' + field).set(value)
+        finally:
+            self.app._is_loading = False
+        self.app.calculate_nutrition()
+        self.app._logged_totals.update(carbs=270.6, fat=43.9, fib=38)
+        self.app.update_progress_display()
+        self.app.update()
+        self.assertEqual(self.app._reference_details['carbs'].cget('text'), '222.2–321.0 g range')
+        self.assertEqual(self.app._reference_details['fat'].cget('text'), '43.9–76.8 g range')
+        self.assertEqual(self.app.disp_target['fib'].get(), '38.0')
+        self.assertEqual(self.app.disp_pct['carbs'].get(), '120%')
+        self.assertEqual(self.app.disp_pct['fat'].get(), '67%')
+        self.assertEqual(self.app.disp_status['fat'].get(), '✅ Within Reference Range')
+        self.assertEqual(self.app.disp_status['carbs'].get(), '✅ Within Reference Range')
+        for dark in (False, True):
+            if self.app._dark_mode != dark:
+                self.app.toggle_appearance()
+            for geometry in ('940x600', '1440x900'):
+                for zoom in (80, 100, 130):
+                    self.check_layout(geometry, zoom)
+                    for key, label in self.app._reference_details.items():
+                        self.assertTrue(label.winfo_ismapped())
+                        card = self.app._reference_cards[key][0]
+                        self.assertLessEqual(label.winfo_width(), card.winfo_width())
+                        self.assertLessEqual(label.winfo_reqwidth(), card.winfo_width())
+        self.assertFalse(self.callback_errors)
+
+    def test_body_fat_goal_is_read_only_live_and_wraps_with_profile(self):
+        self.app.prof_goal.set('Lose Weight')
+        self.app.prof_bf.set('21.6')
+        self.app.prof_target_bf.set('13')
+        if not self.app._profile_expanded:
+            self.app.toggle_profile_details()
+        self.app.update()
+        self.assertIsNotNone(self.app._body_fat_goal_estimate().date)
+        first = self.app._body_fat_goal_values['date'].get()
+        self.app.prof_target_bf.set('12')
+        self.app.update()
+        self.assertNotEqual(self.app._body_fat_goal_values['date'].get(), first)
+        target_control = self.app._profile_error_fields['Target Body Fat (%)'][0]
+        self.assertIn(target_control, [widget for widget, state in self.app.profile_input_widgets])
+        for _container, fields, _max in [self.app._profile_grid_groups['body_fat_goal']]:
+            for field in fields:
+                self.assertTrue(all(not isinstance(child, nutrition.ttk.Entry) for child in field.winfo_children()))
+        for geometry in ('1440x900', '940x600'):
+            for zoom in (80, 100, 130):
+                self.check_layout(geometry, zoom)
+                for group in ('nutrition', 'body_fat_goal'):
+                    container, fields, _ = self.app._profile_grid_groups[group]
+                    for field in fields:
+                        self.assertLessEqual(field.winfo_rootx() + field.winfo_width(),
+                                             self.app.winfo_rootx() + self.app.winfo_width())
+        self.app.prof_target_bf.set('0')
+        self.assertFalse(self.app._validate_profile_inputs())
+        self.app.prof_target_bf.set('')
+        self.app.update()
+        self.assertFalse(self.app._body_fat_goal_panels[0].winfo_manager())
+        self.assertFalse(self.callback_errors)
+
     def test_birth_date_calendar_navigation_confirmation_and_cancel(self):
         editor = nutrition.DatabaseEditorWindow(self.app, "Profiles", self.path)
         try:
@@ -195,6 +261,53 @@ class NativeLayoutTests(unittest.TestCase):
     def tearDown(self):
         self.wait_for_operations()
         self.assertFalse(self.callback_errors, self.callback_errors[:2])
+
+    def test_overnight_focus_and_today_refresh_locks_without_rebuilding_rows(self):
+        app = self.app
+        today = datetime.date.today()
+        clock = SimpleNamespace(datetime=datetime.datetime, timedelta=datetime.timedelta,
+                                date=Mock(today=Mock(return_value=today)))
+        saved = app.row_data['Breakfast'][0]
+        saved['_on_edit']()
+        saved['amount'].set('175')
+        pending = app.row_data['Lunch'][-1]
+        pending['food'].set('Test food')
+        pending['amount'].set('85')
+        app.prof_weight.set('151.5')
+        path = getattr(self, 'sqlite_path', self.path)
+        before = path.read_bytes()
+        with patch.object(nutrition, 'datetime', clock):
+            clock.date.today.return_value = today + datetime.timedelta(days=1)
+            app.event_generate('<FocusIn>')
+            app.update()
+            self.assertEqual(app._context_state_text.get(), 'Historical — locked')
+            self.assertTrue(all(str(widget.cget('state')) == 'disabled' for widget, _ in app.profile_input_widgets))
+            self.assertTrue(saved['_controller'].amount_entry.instate(['disabled']))
+            self.assertEqual(pending['_controller'].amount_entry.winfo_manager(), 'grid')
+            empty = app.row_data['Dinner'][-1]
+            self.assertEqual(app.meal_containers['Dinner'].grid_rowconfigure(empty['_grid_row'])['minsize'], 0)
+            saved['_controller'].handle_add()
+            self.assertEqual(saved['amount'].get(), '175')
+            self.assertIsNotNone(saved['_edit_before'])
+            app.btn_edit_logs.invoke()
+            self.assertEqual(app._context_state_text.get(), 'Historical — editing')
+            self.assertFalse(saved['_controller'].amount_entry.instate(['disabled']))
+            self.assertTrue(saved['_action_buttons']['drag'].instate(['disabled']))
+            self.assertEqual(app.row_data['Dinner'][-1]['_controller'].amount_entry.winfo_manager(), 'grid')
+            clock.date.today.return_value = today
+            app._refresh_date_state()
+            self.assertEqual(app._context_state_text.get(), 'Today')
+            self.assertTrue(all(str(widget.cget('state')) == 'normal' for widget, _ in app.profile_input_widgets))
+            # Same selected day used to return early and leave stale locks.
+            for widget, _ in app.profile_input_widgets:
+                widget.configure(state='disabled')
+            app.go_to_today()
+            self.assertTrue(all(str(widget.cget('state')) == 'normal' for widget, _ in app.profile_input_widgets))
+        self.assertIs(app.row_data['Breakfast'][0], saved)
+        self.assertEqual(saved['amount'].get(), '175')
+        self.assertEqual(pending['amount'].get(), '85')
+        self.assertEqual(app.prof_weight.get(), '151.5')
+        self.assertEqual(path.read_bytes(), before)
 
     @classmethod
     def wait_for_operations(cls):
@@ -1091,11 +1204,123 @@ class NativeLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(control.winfo_rooty(), canvas.winfo_rooty())
         self.assertLessEqual(control.winfo_rooty() + control.winfo_height(), canvas.winfo_rooty() + canvas.winfo_height())
 
+    def test_one_off_food_dialog_saves_edits_and_cancels_without_creating_a_definition(self):
+        app = self.app
+        foods = dict(app.food_db)
+        before = (getattr(self, 'sqlite_path', self.path)).read_bytes()
+        app._custom_food_buttons['Lunch'].invoke()
+        app.update()
+        popup = app._custom_food_dialog
+        self.assertEqual(popup.grab_current(), popup)
+        for key, value in dict(name='Cafe drink', amount='250', unit='ml', cals='212.345678',
+                               pro='5.125', carbs='28.75', fat='6.5', fib='0').items():
+            popup.values[key].set(value)
+        popup.values['fat'].set('NaN')
+        self.assertFalse(popup.confirm())
+        self.assertTrue(popup.error.get())
+        self.assertEqual(len(app.row_data['Lunch']), 1)
+        self.assertEqual((getattr(self, 'sqlite_path', self.path)).read_bytes(), before)
+        popup.values['fat'].set('6.5')
+        self.assertEqual(popup._confirm_event(None), 'break')
+        self.assertFalse(popup.winfo_exists())
+        app.update()
+        self.assertEqual(app.food_db, foods)
+        row = app.row_data['Lunch'][0]
+        self.assertEqual(row['amount_disp'].get(), '250ml')
+        self.assertAlmostEqual(row['_nutrients']['cals'], 212.345678)
+        self.assertAlmostEqual(app._macro_total('cals'), 120 + 212.345678)
+        original = app._meal_log_from_row(row)
+        row['_action_buttons']['edit'].invoke()
+        popup = app._custom_food_dialog
+        self.assertEqual(popup.values['cals'].get(), '212.345678')
+        popup.values['amount'].set('300')
+        popup.destroy()
+        self.assertEqual(app._meal_log_from_row(row), original)
+        row['_action_buttons']['edit'].invoke()
+        popup = app._custom_food_dialog
+        popup.values['amount'].set('300')
+        popup.values['cals'].set('300.5')
+        with patch.object(app, 'save_temp_data_silent', return_value=False):
+            self.assertFalse(popup.confirm())
+        self.assertTrue(popup.winfo_exists())
+        self.assertEqual(len(app.row_data['Lunch']), 2)
+        self.assertTrue(popup.confirm())
+        self.assertEqual(len(app.row_data['Lunch']), 2)
+        self.assertTrue(app.load_database())
+        self.assertEqual(app.row_data['Lunch'][0]['amount_disp'].get(), '300ml')
+        self.assertAlmostEqual(app.row_data['Lunch'][0]['_nutrients']['cals'], 300.5)
+        self.assertEqual(app.food_db, foods)
+
+    def test_one_off_dialog_fits_zoom_and_preserves_drafts_and_historical_locks(self):
+        app = self.app
+        app.geometry('940x600')
+        row = app.row_data['Dinner'][-1]
+        row['food'].set('Unfinished food')
+        row['amount'].set('75')
+        for dark in (False, True):
+            if app._dark_mode != dark:
+                app.toggle_appearance()
+            for zoom in (80, 100, 130):
+                with self.subTest(dark=dark, zoom=zoom):
+                    app.set_ui_zoom(zoom, save=False)
+                    popup = app.open_custom_food('Dinner')
+                    app.update()
+                    self.assertEqual(popup.values['name'].get(), 'Unfinished food')
+                    self.assertEqual(popup.values['amount'].get(), '75')
+                    unit = popup.values['unit'].get()
+                    popup.controls['unit'].event_generate('<MouseWheel>', delta=-120)
+                    self.assertEqual(popup.values['unit'].get(), unit)
+                    for control in [*popup.controls.values(), popup.save_button]:
+                        self.assertTrue(control.winfo_ismapped())
+                        self.assertGreaterEqual(control.winfo_rootx(), popup.winfo_rootx())
+                        self.assertLessEqual(control.winfo_rootx() + control.winfo_width(),
+                                             popup.winfo_rootx() + popup.winfo_width())
+                        self.assertLessEqual(control.winfo_rooty() + control.winfo_height(),
+                                             popup.winfo_rooty() + popup.winfo_height())
+                    popup.destroy()
+                    self.assertEqual(row['food'].get(), 'Unfinished food')
+                    self.assertEqual(row['amount'].get(), '75')
+        row['food'].set('')
+        row['amount'].set('')
+        app.shift_log_date(-1)
+        self.assertTrue(all(button.instate(['disabled']) for button in app._custom_food_buttons.values()))
+        self.assertFalse(app.open_custom_food('Dinner'))
+        app.btn_edit_logs.invoke()
+        self.assertTrue(all(not button.instate(['disabled']) for button in app._custom_food_buttons.values()))
+        popup = app.open_custom_food('Dinner')
+        popup.destroy()
+
+    def test_one_off_dialog_rechecks_midnight_lock_before_saving(self):
+        app = self.app
+        popup = app.open_custom_food('Dinner')
+        popup.values['amount'].set('100')
+        popup.values['cals'].set('100')
+        tomorrow = datetime.date.today() + datetime.timedelta(days=1)
+        clock = SimpleNamespace(datetime=datetime.datetime,
+                                date=SimpleNamespace(today=lambda: tomorrow))
+        before = (getattr(self, 'sqlite_path', self.path)).read_bytes()
+        with patch.object(nutrition, 'datetime', clock):
+            app._refresh_date_state()
+            self.assertFalse(popup.confirm())
+            self.assertIn('locked', popup.error.get())
+        self.assertEqual((getattr(self, 'sqlite_path', self.path)).read_bytes(), before)
+        self.assertEqual(len(app.row_data['Dinner']), 1)
+        popup.destroy()
+        app._refresh_date_state(force=True)
+
 
 @unittest.skipUnless(os.environ.get("NUTRITION_GUI_TESTS") == "1", "Requires an explicitly enabled graphical session")
 class NativeSQLiteTests(unittest.TestCase):
     SQLITE_BACKEND = True
     wait_for_operations = classmethod(NativeLayoutTests.wait_for_operations.__func__)
+    test_overnight_focus_and_today_refresh_locks_without_rebuilding_rows = (
+        NativeLayoutTests.test_overnight_focus_and_today_refresh_locks_without_rebuilding_rows)
+    test_one_off_food_dialog_saves_edits_and_cancels_without_creating_a_definition = (
+        NativeLayoutTests.test_one_off_food_dialog_saves_edits_and_cancels_without_creating_a_definition)
+    test_one_off_dialog_fits_zoom_and_preserves_drafts_and_historical_locks = (
+        NativeLayoutTests.test_one_off_dialog_fits_zoom_and_preserves_drafts_and_historical_locks)
+    test_one_off_dialog_rechecks_midnight_lock_before_saving = (
+        NativeLayoutTests.test_one_off_dialog_rechecks_midnight_lock_before_saving)
 
     @classmethod
     def setUpClass(cls):

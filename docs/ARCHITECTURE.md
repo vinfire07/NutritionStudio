@@ -24,7 +24,10 @@ lives beside its renderer at `nutrition_studio/exports/report_template.html`.
 | `nutrition_studio/tasks.py` | One ordered background worker, validated storage loading, and file export operations from captured ordinary values. |
 | `nutrition_studio/diagnostics.py` | Application-owned rotating diagnostic handlers and module loggers. |
 | `nutrition_studio/domain/state.py` | Plain journal records, row drafts, committed/edit snapshots, context, weight provenance, pending profile updates, and save feedback. |
+| `nutrition_studio/domain/body_fat_goal.py` | Optional constant-lean-mass goal scenario, planned-deficit timeline, shared result formatting and calculation explanation. |
 | `nutrition_studio/ui/meal_row.py` | One row's widgets, keyboard actions, edit controls, preview updates, and autocomplete; record metadata delegates to `MealRowState`. |
+| `nutrition_studio/ui/custom_food.py` | Modal serving/nutrition form for one-off journal entries; confirmation rechecks context and date locks before saving. |
+| `nutrition_studio/domain/custom_food.py` | One-off record validation and identity, without adding or mutating food definitions. |
 | `nutrition_studio/domain/metrics.py` | Nutrient names, units, formatting precision, worksheet aliases, and HTML token mappings shared by calculations, UI, storage, and reports. |
 | `nutrition_studio/domain/profiles.py` | Birth date validation, completed-year ages at a selected date, and legacy-age fallback without widgets/storage imports. |
 | `nutrition_studio/domain/calculations.py` | Full-precision nutrition calculations, BMI categories, reference statuses, calculation explanations, and recorded-weight trends. |
@@ -69,6 +72,14 @@ lives beside its renderer at `nutrition_studio/exports/report_template.html`.
   and snapshot identities transactionally. Rename histories and definition origins
   let Excel exports retain archived custom data. SQLite editing never prunes XLSX
   columns. Legacy XLSX editor cleanup remains an explicit compatibility behavior.
+- Excel exchange recognizes archived FoodItems `KCAL per Amount`/`Quantity`
+  (including legacy serving aliases) and nutrient-ratio columns. Non-formula
+  ratio cells are regenerated from current food values for every exported row,
+  including additions and renames, using literal apostrophe-prefixed text with
+  at least three integer digits and two decimal places (`'000.81`). Zero
+  denominators produce blank cells. Original formulas are translated and
+  retained; unrelated custom columns, comments, and styles remain preserved.
+  The archive and SQLite data are never rewritten by this export normalization.
 - Calendar and weight-trend functions still use a complete in-memory journal loaded
   at startup/reload. SQLite makes saves incremental; this change does not claim
   lazy loading of the entire interface/history. The existing `LoadedWorkbook` name
@@ -83,6 +94,21 @@ lives beside its renderer at `nutrition_studio/exports/report_template.html`.
   snapshots; `MealRowBindings` keeps Tk variables and layout references separate.
   Saving another field during a row edit preserves that row's committed record.
   The app captures widget values before asking the state model to capture a day.
+- One-off foods store complete serving totals in the existing journal nutrient
+  snapshot with `entry_type="custom"` and an `entry_id`; SQLite needs no schema
+  migration or synthetic food definition. Row capture retains both markers.
+  Manual snapshots never fall back to a same-named food preset. The modal edits
+  a copy until confirmation; Save revalidates the context, historical lock, and
+  finite positive amount / finite nonnegative nutrients. Failed writes retain
+  the applied row, and retry updates that same row. Normal food validation stays
+  unchanged. Distribution copies the identity and scales nutrients; consolidation
+  matches that identity so separately entered generic foods cannot merge by name.
+  Food-definition renames skip one-off records. HTML/JPG use the same captured
+  row values and totals as regular entries. Excel Logs appends optional `Log Entry
+  Type` and `Log Entry ID` columns, preserving existing column positions and
+  manual identity through export/reimport. Legacy logs without these headers keep
+  their existing behavior; known manual entries with incomplete nutrition fail
+  validation instead of becoming ordinary foods.
 - `distribute_meal_entry` in `nutrition_studio/domain/state.py` returns a new day's meal ledger
   for one selected entry. Decimal arithmetic conserves entered amounts; recorded
   nutrient snapshots scale proportionally without rereading food database values.
@@ -124,12 +150,24 @@ lives beside its renderer at `nutrition_studio/exports/report_template.html`.
   browser opening, and adoption of loaded data on the main thread. Workers never
   receive widgets, Tk variables, or application methods.
 - Main-window editing/navigation controls pause during these operations. Their
-  prior states return before completion callbacks run; successful reloads then
-  apply the selected date's locks. Keyboard callbacks also check the busy state.
+  prior states return before completion callbacks run; the current date's
+  permissions are reapplied after success/failure callbacks, including submission
+  failures, so a task crossing midnight cannot restore stale locks. Keyboard
+  callbacks also check the busy state.
   Reading, scrolling, and User Guide remain available. Closing defers until the
   operation completes, then runs normal edit validation and database saving.
   Failure keeps the window open when saving cannot succeed. Explicit destruction
   cancels polling and joins the worker before releasing logging/window resources.
+- `_refresh_date_state` updates date labels, profile locks, meal controls, and
+  the historical Edit action in place. The minute timer and focus events check
+  for a changed local day; Today on the selected day and background completion
+  force a refresh. Busy/loading operations defer this work until completion.
+  Passive refresh never saves, switches context, or rebuilds rows, preserving
+  drafts, edit snapshots, recorded demographics, and weight provenance. Empty
+  historical input rows are hidden, while unfinished rows stay visible and
+  disabled until the user confirms Edit. Historical unlocking also uses this
+  path, so it cannot discard overnight drafts. Profile measurements remain
+  locked outside today, even with historical meal editing enabled.
 - SQLite autosaves and database-editor transactions remain synchronous: their
   boolean success contract controls navigation, rollback, and editor closing.
   Moving those writes to the worker requires converting the whole transaction
@@ -190,6 +228,12 @@ conflicts/locks, renames, snapshots, backups, Excel exchange, and app workflows.
 fixtures explicitly select the XLSX adapter; no test uses the workspace database.
 `tools/benchmark_nutrition_storage.py --output /private/tmp/storage.json` compares actual
 app save paths and storage loads using identical source bytes and temporary copies.
+
+See [NUTRITION_REFERENCES.md](NUTRITION_REFERENCES.md) for the goal-calorie-based
+carb/fat ranges, age/sex fiber references, and distinction between range status
+and target progress. These rules remain in the pure calculation module.
+See [BODY_FAT_GOAL.md](BODY_FAT_GOAL.md) for optional target metadata, planning
+assumptions, date handling, and UI/HTML/JPG behavior.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for maintenance conventions shared with Arboleaf Generator.
 

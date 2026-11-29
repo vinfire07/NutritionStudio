@@ -51,6 +51,19 @@ class Value:
 
 
 class ProfileEditorValidationTests(unittest.TestCase):
+    def test_optional_target_body_fat_validation_retains_entered_precision(self):
+        editor = self.editor()
+        title = 'Target Body Fat (%)'
+        editor.headers.insert(-1, title)
+        editor.entries[title] = Value('13.125')
+        self.assertEqual(DatabaseEditorWindow.validate_and_format_record(editor)[editor.headers.index(title)], '13.125')
+        for value in ('0', '-1', '100', 'nan', 'inf'):
+            editor.entries[title].set(value)
+            self.assertIsNone(DatabaseEditorWindow.validate_and_format_record(editor))
+            self.assertEqual(editor.warn.call_args.args[0], title)
+        editor.entries[title].set('')
+        self.assertIsNotNone(DatabaseEditorWindow.validate_and_format_record(editor))
+
     def editor(self, birthday="1990-01-02", legacy=False):
         headers = [field[0] for field in PROFILE_FIELDS] + ["Birth date"]
         values = ["Example", "Male", "99", "175", "150", "Sedentary (office job)",

@@ -15,7 +15,7 @@ from nutrition_studio.domain.metrics import NUTRIENTS
 from nutrition_studio.domain.profiles import normalize_birthday, profile_age
 from nutrition_studio.ui.widgets import dialog_size
 from nutrition_studio.ui.birth_date import BirthDatePicker
-from nutrition_studio.storage.workbook import PROFILE_FIELDS, BIRTHDAY_FIELD, normalize_header, atomic_save_workbook, workbook_revision
+from nutrition_studio.storage.workbook import PROFILE_FIELDS, BIRTHDAY_FIELD, TARGET_BODY_FAT_FIELD, normalize_header, atomic_save_workbook, workbook_revision
 from nutrition_studio.storage.repository import is_sqlite
 from nutrition_studio.storage.sqlite import editor_table, database_revision, save_editor_records
 
@@ -33,7 +33,7 @@ class DatabaseEditorWindow(tb.Toplevel):
         self.xlsx_path = xlsx_path
         self._is_sqlite = is_sqlite(xlsx_path)
         if sheet_name == "Profiles":
-            self.PROFILE_FIELDS = (*PROFILE_FIELDS, BIRTHDAY_FIELD)
+            self.PROFILE_FIELDS = (*PROFILE_FIELDS, TARGET_BODY_FAT_FIELD, BIRTHDAY_FIELD)
         self.renames = {}
         self._search_refresh_job = None
         self.bind("<Destroy>", self._cancel_search_refresh, add="+")
@@ -314,7 +314,7 @@ class DatabaseEditorWindow(tb.Toplevel):
                 elif display == "Age":
                     output.append(int(text))
                 elif display in ("Height (cm)", "Weight (lbs)",
-                                 "Body Fat (%)", "Est. Unlogged Calories (kcal)"):
+                                 "Body Fat (%)", "Target Body Fat (%)", "Est. Unlogged Calories (kcal)"):
                     output.append(float(text))
                 else:
                     output.append(text)
@@ -554,13 +554,19 @@ class DatabaseEditorWindow(tb.Toplevel):
         if self.sheet_name == "Profiles" and "Birth date" in form_headers:
             form_headers.remove("Birth date")
             form_headers.insert(form_headers.index("Age"), "Birth date")
+        if self.sheet_name == "Profiles" and "Target Body Fat (%)" in form_headers:
+            # Align wide controls with wide controls on the next row, allowing
+            # short measurements to share compact columns at large zoom.
+            form_headers = form_headers[:4] + [
+                "Activity Level", "Goal", "Body Fat (%)", "Height (cm)",
+                "Est. Unlogged Calories (kcal)", "Target Body Fat (%)", "Weight (lbs)"]
         split = len(self.headers) if self.sheet_name == "FoodItems" else 4
         widths = {"Food Item": 360, "Quantity": 95, "Calories": 85,
                   "Protein": 85, "Carbs": 85, "Fat": 85, "Fiber": 85,
                   "Has Default": 90, "Hidden": 70, "Name": 225,
                   "Gender": 110, "Birth date": 250, "Age": 65, "Height (cm)": 90,
-                  "Weight (lbs)": 90, "Activity Level": 310, "Goal": 180,
-                  "Body Fat (%)": 100, "Est. Unlogged Calories (kcal)": 210}
+                  "Weight (lbs)": 90, "Activity Level": 270, "Goal": 180,
+                  "Body Fat (%)": 100, "Target Body Fat (%)": 160, "Est. Unlogged Calories (kcal)": 210}
         scale = self.parent._zoom_percent / 100
         caption_font = tkfont.Font(font=self.parent._popup_font(10))
         input_font = tkfont.Font(font=self.parent._popup_font())
@@ -938,7 +944,8 @@ class DatabaseEditorWindow(tb.Toplevel):
                             num = float(val)
                             if not math.isfinite(num) or not 0 < num < 100:
                                 raise ValueError("invalid percentage")
-                            val = f"{num:.1f}"
+                            if col_lower != "target body fat (%)":
+                                val = f"{num:.1f}"
                         except ValueError:
                             return self.warn(col, "a percentage between 0 and 100, or blank")
                 elif col_lower == "gender" and val not in ("Male", "Female"):
@@ -1132,8 +1139,12 @@ class DatabaseEditorWindow(tb.Toplevel):
             
             if hasattr(self, 'renames') and self.renames and "Logs" in self.wb.sheetnames:
                 ws_logs = self.wb["Logs"]
+                entry_type_column = next((cell.column for cell in ws_logs[1]
+                                          if normalize_header(cell.value) == "logentrytype"), None)
                 for row in range(2, ws_logs.max_row + 1):
                     if self.sheet_name == "FoodItems":
+                        if entry_type_column and str(ws_logs.cell(row, entry_type_column).value).strip().lstrip("'") == "custom":
+                            continue
                         type_val = str(ws_logs.cell(row=row, column=3).value).strip().lstrip("'")
                         if type_val in ["Breakfast", "Lunch", "Dinner"]:
                             food_cell = ws_logs.cell(row=row, column=4)

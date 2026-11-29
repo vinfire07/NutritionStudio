@@ -7,8 +7,10 @@ from pathlib import Path
 from dataclasses import dataclass
 from nutrition_studio.domain.metrics import NUTRIENTS
 from nutrition_studio.settings import DEVELOPER_CREDIT
+from nutrition_studio.domain.body_fat_goal import (estimate_body_fat_goal, body_fat_goal_labels,
+    body_fat_goal_breakdown, ASSUMPTIONS as BODY_FAT_GOAL_ASSUMPTIONS)
 from nutrition_studio.domain.calculations import (MACROS, LBS_TO_KG_RATIO, calculation_breakdown_sections,
-    summarize_recorded_weight, reconcile_report_energy, macro_reference_status)
+    summarize_recorded_weight, reconcile_report_energy, macro_reference_status, macro_range_text)
 
 REPORT_TEMPLATE = Path(__file__).with_name("report_template.html").read_text(encoding="utf-8")
 
@@ -191,14 +193,18 @@ def _nutrition_note_replacements(data, energy_balance_signed):
     carb_pct = (float(data.logged_totals["carbs"]) / data.target_macros['carbs'] * 100
                 if data.target_macros['carbs'] > 0 else 0)
     total_fat_consumed = float(data.logged_totals["fat"])
-    carb_status_text = ("Near reference" if 90 <= carb_pct <= 110 else
-                        "Below reference" if carb_pct < 90 else "Above reference")
-    fat_status_text = ("Within suggested range" if data.fat_lower_limit <= total_fat_consumed <= data.fat_upper_limit else
-                       "Below suggested range" if total_fat_consumed < data.fat_lower_limit else "Above suggested range")
+    def comparison(key, amount, percent):
+        return macro_reference_status(key, percent, amount,
+            cals_lower=data.cals_lower, cals_upper=data.cals_upper,
+            fat_lower_limit=data.fat_lower_limit, fat_upper_limit=data.fat_upper_limit).split(" ", 1)[1]
+    carb_status_text = comparison("carbs", float(data.logged_totals["carbs"]), carb_pct)
+    fat_status_text = comparison("fat", total_fat_consumed, 0)
 
     carbs_fat_status = f"Carbohydrates are <em>{carb_status_text}</em> and Fats are <em>{fat_status_text}</em>"
 
-    cf_rec = ("These are reference allocations, not strict upper or lower limits. "
+    cf_rec = ("Carb and fat ranges use 45-65% and 20-35% of the goal-adjusted calorie target, "
+              "respectively, rather than BMR, unadjusted TDEE, or current intake. "
+              "These are general references, not strict upper or lower limits. "
               "Consider overall food quality, energy availability and individual needs; "
               "the program cannot diagnose nutrient deficiency from these totals.")
 
@@ -209,7 +215,7 @@ def _nutrition_note_replacements(data, energy_balance_signed):
         fib_rec = "A range of fiber-containing foods supports a varied, balanced dietary pattern."
     else:
         fiber_status = "Below reference"
-        fib_rec = "Fiber is compared with a general energy-based reference; individual requirements may vary."
+        fib_rec = "Fiber is compared with an age/sex-based adequate intake; individual requirements may vary."
 
     pro_delta_text = "Sufficient"
     if pro_pct < 100:
@@ -320,6 +326,8 @@ def _nutrient_card_replacements(data, total_cals_consumed):
         replacements[f"{{{{{prefix}_CARD_STATUS_CLASS}}}}"] = status_class
         replacements[f"{{{{{prefix}_PROGRESS_COLOR}}}}"] = bg_color
         replacements[f"{{{{{prefix}_BADGE_TEXT}}}}"] = status_text
+        if macro_key in ("carbs", "fat"):
+            replacements[f"{{{{{prefix}_RANGE}}}}"] = macro_range_text(macro_key, data.target_macros["cals"])
 
     return replacements
 
@@ -344,6 +352,32 @@ def _meal_total_replacements(data):
             for meal in data.meals for nutrient in NUTRIENTS}
 
 
+def _body_fat_goal_result(data):
+    return estimate_body_fat_goal(weight_lbs=data.profile["weight"],
+        body_fat_percent=data.profile["bf"], target_body_fat=data.profile.get("target_bodyfat", ""),
+        planned_deficit=data.base_tdee - data.target_macros["cals"], start_date=data.date)
+
+
+def _body_fat_goal_html(data):
+    result = _body_fat_goal_result(data)
+    if result.status == "not_set":
+        return ""
+    labels = body_fat_goal_labels(result)
+    current = f"{result.current:g}%" if result.current is not None else "--"
+    target = f"{result.target:g}%" if result.target is not None else str(data.profile.get("target_bodyfat", ""))
+    fields = [("Current → target body fat", f"{current} → {target}"),
+              ("Estimated target weight", labels["weight"]), ("Estimated fat loss needed", labels["loss"]),
+              ("Planned daily deficit", f"{result.deficit:,.0f} kcal/day" if result.deficit is not None else "--"),
+              ("Days remaining", labels["days"]), ("Estimated goal date", labels["date"])]
+    cells = ''.join(f'<div><dt>{html_lib.escape(title)}</dt><dd>{html_lib.escape(value)}</dd></div>'
+                    for title, value in fields)
+    message = (result.message + " " if result.message else "") + BODY_FAT_GOAL_ASSUMPTIONS
+    return ('<aside class="body-fat-goal-panel" aria-labelledby="body-fat-goal-title">'
+            '<h2 class="section-title" id="body-fat-goal-title">Body Fat Goal Estimate</h2>'
+            f'<dl class="body-fat-goal-grid">{cells}</dl>'
+            f'<p class="sc-sub">{html_lib.escape(message)}</p></aside>')
+
+
 def _calculation_replacements(data):
     calculation_sections = calculation_breakdown_sections(
         weight_lbs=data.profile["weight"],
@@ -356,6 +390,7 @@ def _calculation_replacements(data):
         logged_kcal=data.logged_totals["cals"],
         unlogged_kcal=data.profile["unlogged"],
     )
+    calculation_sections.extend(body_fat_goal_breakdown(_body_fat_goal_result(data)))
     return {"{{CALCULATION_BREAKDOWN_HTML}}": render_calculation_breakdown_html(calculation_sections)}
 
 
@@ -383,6 +418,7 @@ def render_html_report(data, *, generated_at=None):
     """Assemble independent report sections and substitute trusted template tokens once."""
     context = _report_context(data, generated_at)
     replacements = _profile_replacements(data, context)
+    replacements["{{BODY_FAT_GOAL_HTML}}"] = _body_fat_goal_html(data)
     replacements.update(_calculation_replacements(data))
     replacements.update(_weight_trend_replacements(data, context.current_date_obj))
     replacements.update(_nutrition_note_replacements(data, context.energy["balance"]))

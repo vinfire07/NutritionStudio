@@ -7,11 +7,18 @@ from decimal import Decimal, localcontext
 
 from nutrition_studio.domain.calculations import MEALS, meal_nutrients, nonnegative_number
 from nutrition_studio.domain.metrics import MACROS
+from nutrition_studio.domain.custom_food import is_custom_food, validate_custom_food, meal_food_identity
 
 
-def validate_meal_input(food, amount, food_db, loaded_identity=None):
+def validate_meal_input(food, amount, food_db, loaded_identity=None, snapshot=None):
     """Return the established row feedback without displaying a dialog."""
     food, amount = food.strip(), amount.strip()
+    if is_custom_food(snapshot):
+        try:
+            validate_custom_food(food, amount, snapshot)
+        except ValueError as exc:
+            return str(exc)
+        return ""
     if food not in food_db and not (loaded_identity == (food, amount) and food and amount):
         return "Select a saved food."
     try:
@@ -65,10 +72,11 @@ def distribute_meal_entry(meals, source_meal, index):
     return result
 
 
-def food_in_other_meals(meals, meal, food):
+def food_in_other_meals(meals, meal, food, snapshot=None):
     """Match saved food names exactly, rather than guessing similar foods."""
     name = str(food).strip()
-    return bool(name) and any(str(record.get("food", "")).strip() == name
+    identity = meal_food_identity(name, snapshot)
+    return bool(name) and any(meal_food_identity(record.get("food", ""), record.get("snapshot")) == identity
                              for other in MEALS if other != meal
                              for record in meals.get(other, []))
 
@@ -79,8 +87,9 @@ def consolidate_meal_entry(meals, target_meal, index):
         raise ValueError("Select a saved food entry to consolidate.")
     selected = meals[target_meal][index]
     name = str(selected["food"]).strip()
+    identity = meal_food_identity(name, selected.get("snapshot"))
     matching = [record for meal in MEALS for record in meals.get(meal, [])
-                if str(record.get("food", "")).strip() == name]
+                if meal_food_identity(record.get("food", ""), record.get("snapshot")) == identity]
     units = {(record.get("snapshot") or {}).get("unit") or "g" for record in matching}
     if len({str(unit).strip().casefold() for unit in units}) != 1:
         raise ValueError("Matching entries use different units (for example, g and ml). Keep them separate or correct their units before consolidating.")
@@ -108,8 +117,8 @@ def consolidate_meal_entry(meals, target_meal, index):
     result = deepcopy(meals)
     for meal in MEALS:
         result[meal] = [record for record in result.get(meal, [])
-                        if str(record.get("food", "")).strip() != name]
-    position = sum(str(record.get("food", "")).strip() != name
+                        if meal_food_identity(record.get("food", ""), record.get("snapshot")) != identity]
+    position = sum(meal_food_identity(record.get("food", ""), record.get("snapshot")) != identity
                    for record in meals[target_meal][:index])
     result[target_meal].insert(position, merged)
     return result
@@ -130,10 +139,13 @@ class MealRowState:
 
     def preview(self, food_db):
         food, amount = self.food.strip(), self.amount.strip()
+        custom = is_custom_food(self.snapshot)
         if not (self.snapshot and str(self.snapshot.get("food", "")).strip() == food
-                and str(self.snapshot.get("amount", "")).strip() == amount):
+                and str(self.snapshot.get("amount", "")).strip() == amount) and not custom:
             self.snapshot = None
         try:
+            if custom:
+                validate_custom_food(food, amount, self.snapshot)
             self.nutrients, unit = meal_nutrients(food, amount, food_db, self.snapshot)
             return f"{amount}{unit}"
         except (KeyError, ValueError, TypeError, OverflowError):
@@ -147,6 +159,8 @@ class MealRowState:
         food, amount = self.food.strip(), self.amount.strip()
         unit = (self.snapshot or {}).get("unit") or food_db.get(food, {}).get("unit", "g")
         snapshot = {"food": food, "amount": amount, "unit": unit}
+        if is_custom_food(self.snapshot):
+            snapshot.update(entry_type="custom", entry_id=self.snapshot["entry_id"])
         for key in MACROS:
             raw = self.nutrients.get(key, (fallback_nutrients or {}).get(key, ""))
             snapshot[key] = raw if raw not in (None, "", "--") else ""
@@ -207,6 +221,8 @@ class JournalState:
         for rows in self.rows.values():
             for row in rows:
                 food, amount = row.food.strip(), row.amount.strip()
+                if is_custom_food(row.snapshot):
+                    validate_custom_food(food, amount, row.snapshot)
                 if food and amount and row.loaded_identity != (food, amount):
                     try:
                         meal_nutrients(food, amount, self.foods, row.snapshot)

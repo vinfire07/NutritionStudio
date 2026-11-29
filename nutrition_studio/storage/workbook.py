@@ -11,13 +11,16 @@ import openpyxl
 from nutrition_studio.domain.calculations import MACROS, MEALS, nonnegative_number
 from nutrition_studio.domain.metrics import NUTRIENTS
 from nutrition_studio.domain.profiles import normalize_birthday, profile_age
+from nutrition_studio.domain.body_fat_goal import optional_target_body_fat
+from nutrition_studio.domain.custom_food import is_custom_food, validate_custom_food
 import tempfile
 
 LOG_HEADERS = [
     "Date", "Profile", "Meal/Type", "Food/Gender", "Amount/Age", "Height", "Weight",
     "Activity Level", "Goal", "Adjustment", "BodyFat", "Log Unit",
     *(nutrient.log_header for nutrient in NUTRIENTS),
-    "UnloggedCalories", "UI Appearance", "Weight Recorded",
+    "UnloggedCalories", "UI Appearance", "Weight Recorded", "TargetBodyFat",
+    "Log Entry Type", "Log Entry ID",
 ]
 
 def workbook_revision(path):
@@ -80,6 +83,7 @@ PROFILE_FIELDS = (
 
 
 BIRTHDAY_FIELD = ("Birth date", "Birth date", ("birthday", "birthdate", "dateofbirth", "dob"))
+TARGET_BODY_FAT_FIELD = ("Target Body Fat (%)", "TargetBodyFat", ("targetbodyfat", "targetbf"))
 
 
 def normalize_header(header):
@@ -203,6 +207,11 @@ def parse_profile_rows(all_rows):
             if age_val and age_val.replace('.', '', 1).isdigit():
                 age_val = str(int(float(age_val)))
 
+            # A target column must never supply the current body-fat reading.
+            current_bf_headers = [key for key in row_dict if normalize_header(key) in ("bodyfat", "bf")]
+            bodyfat = row_dict[current_bf_headers[0]] if current_bf_headers else ""
+            if not current_bf_headers and not any(normalize_header(key) in TARGET_BODY_FAT_FIELD[2] for key in row_dict):
+                bodyfat = get_val(["bodyfat", "body fat", "bf"], 8)
             profiles[name] = {
                 "gender": get_val(["gender", "sex"], 1), 
                 "age": age_val,
@@ -212,8 +221,12 @@ def parse_profile_rows(all_rows):
                 "goal": goal_val, 
                 "adjustment": get_val(["adjustment", "margin", "adj"], 10000) or "0",
                 "unlogged": get_val(["unloggedcalories", "unlogged calories", "unlogged"], 10000) or "0",
-                "bodyfat": get_val(["bodyfat", "body fat", "bf"], 8) or ""
+                "bodyfat": str(bodyfat or "").strip().lstrip("'")
             }
+            target = next((value for key, value in row_dict.items()
+                           if normalize_header(key) in TARGET_BODY_FAT_FIELD[2]), "")
+            if target not in (None, ""):
+                profiles[name]["target_bodyfat"] = optional_target_body_fat(target)
             birthday = next((value for header, value in row_dict.items()
                              if normalize_header(header) in BIRTHDAY_FIELD[2]), None)
             if birthday not in (None, ""):
@@ -285,7 +298,8 @@ def serialize_log_records(logs, profiles):
                       profile.get("activity", ""), profile.get("goal", ""),
                       profile.get("adjustment", "0"), profile.get("bodyfat", ""),
                       "", "", "", "", "", "", profile.get("unlogged", "0"), "",
-                      "Y" if profile.get("weight_recorded", False) else "N"]
+                      "Y" if profile.get("weight_recorded", False) else "N",
+                      profile.get("target_bodyfat", "")]
             records.append((date_str, prof_str, "PROFILE_SNAP", values))
 
         for meal, items in logs.get((date_str, prof_str), {}).items():
@@ -296,6 +310,9 @@ def serialize_log_records(logs, profiles):
                           snapshot.get("unit", ""), snapshot.get("cals", ""),
                           snapshot.get("pro", ""), snapshot.get("carbs", ""),
                           snapshot.get("fat", ""), snapshot.get("fib", ""), ""]
+                if is_custom_food(snapshot):
+                    values += [""] * (21 - len(values))
+                    values += ["custom", snapshot["entry_id"]]
                 records.append((date_str, prof_str, meal, values))
 
     # Python's stable sort keeps the original food order within each meal.
@@ -320,6 +337,8 @@ def log_record_key(values):
     if text[2] == "PROFILE_SNAP":
         return tuple(text[:3])
     if text[2] in MEALS:
+        if len(text) > 22 and text[21] == "custom" and text[22]:
+            return (*text[:3], "__custom__", text[22])
         text[4] = format_log_cell(4, text[4]).lstrip("'")
         return tuple(text[:5])
     return None
@@ -434,6 +453,13 @@ def write_profile_updates(workbook, updates):
                            if str(sheet.cell(row, columns["name"]).value or "").strip().lstrip("'") == name), None)
         if row_number is None:
             raise ValueError(f"Profile {name!r} no longer exists in the workbook")
+        if "target_bodyfat" in profile:
+            target_column = next((existing[alias] for alias in TARGET_BODY_FAT_FIELD[2] if alias in existing), None)
+            if target_column is None:
+                target_column = sheet.max_column + 1
+                sheet.cell(header_row[0].row, target_column, TARGET_BODY_FAT_FIELD[1])
+                existing["targetbodyfat"] = target_column
+            sheet.cell(row_number, target_column).value = optional_target_body_fat(profile["target_bodyfat"]) or None
         for key in fields[1:]:
             value = profile.get(key, "")
             if key == "age" and value:
@@ -486,7 +512,10 @@ def decode_log_rows(rows, food_db):
     c_appearance = h_map.get("ui appearance")  # missing in old workbooks -> light
     c_weight_recorded = h_map.get("weight recorded")
     c_bf = h_map.get("bodyfat", h_map.get("body fat", h_map.get("bf", 10)))
+    c_target_bf = next((i for key, i in h_map.items()
+                        if normalize_header(key) in TARGET_BODY_FAT_FIELD[2]), None)
     c_log_unit = h_map.get("log unit", None if headers else 11)
+    c_entry_type, c_entry_id = h_map.get("log entry type"), h_map.get("log entry id")
     macro_columns = {nutrient.key: h_map.get(nutrient.log_header.lower(), None if headers else 12 + index)
                      for index, nutrient in enumerate(NUTRIENTS)}
 
@@ -552,6 +581,8 @@ def decode_log_rows(rows, food_db):
                 "bodyfat": bf_val
             }
             profiles[(last_date, last_prof)]["weight_recorded"] = safe_get(c_weight_recorded).upper() == "Y"
+            if safe_get(c_target_bf):
+                profiles[(last_date, last_prof)]["target_bodyfat"] = optional_target_body_fat(safe_get(c_target_bf))
 
         elif len(row) >= 5 and str(row[2]).strip().lstrip("'") in MEALS:
             date_key = str(row[0]).strip().lstrip("'")
@@ -588,6 +619,11 @@ def decode_log_rows(rows, food_db):
                 }
 
             food_dict = {"food": food_name, "amount": amount_val, "snapshot": snapshot}
+            if meal_safe_get(c_entry_type) == "custom":
+                if snapshot is None:
+                    raise ValueError("A one-off food entry is missing its nutrition values.")
+                snapshot.update(entry_type="custom", entry_id=meal_safe_get(c_entry_id))
+                validate_custom_food(food_name, amount_val, snapshot)
             logs[(date_key, prof_key)][meal_key].append(food_dict)
 
             last_date = date_key
